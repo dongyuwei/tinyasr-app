@@ -5,7 +5,9 @@
 #import "VoicePreferences.h"
 #import "VoiceSupport.h"
 #include <CommonCrypto/CommonDigest.h>
+#include <errno.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <zlib.h>
 
 NSString *const VoiceVADModelFileName = @"silero_vad.onnx";
@@ -16,6 +18,7 @@ NSString *const VoiceDownloadSourceGitHub = @"github";
 static NSString *const kHFRevision = @"7a22af6ecb5b28aab96afb92be6b528b079a4d7d";
 static NSString *const kGitHubCommit = @"39021c5372df3d311c9968583c60331e03ab097b";
 static NSString *const kErrorDomain = @"com.hallelujah.voice.model";
+static const NSInteger kVoiceErrorContentRangeMismatch = -33;
 
 #pragma mark - Probe race
 
@@ -51,6 +54,8 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 
 @implementation VoiceProbeDelegate {
     NSUInteger _bytes;
+    CFTimeInterval _startTime;
+    CFTimeInterval _completionTime;
     NSLock *_byteLock;
 }
 
@@ -62,11 +67,23 @@ static CFTimeInterval VoiceMonotonicNow(void) {
     return self;
 }
 
-- (NSUInteger)byteCount {
+- (void)markStarted {
     [_byteLock lock];
-    NSUInteger b = _bytes;
+    _startTime = VoiceMonotonicNow();
     [_byteLock unlock];
-    return b;
+}
+
+- (double)throughputBytesPerSecondAtEndTime:(CFTimeInterval)endTime {
+    [_byteLock lock];
+    NSUInteger bytes = _bytes;
+    CFTimeInterval end = _completionTime > 0 ? _completionTime : endTime;
+    CFTimeInterval start = _startTime;
+    [_byteLock unlock];
+    CFTimeInterval duration = end - start;
+    if (duration < 0.01) {
+        duration = 0.01;
+    }
+    return duration > 0 ? (double)bytes / duration : 0.0;
 }
 
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data {
@@ -76,11 +93,22 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
+    [_byteLock lock];
+    if (_completionTime == 0) {
+        _completionTime = VoiceMonotonicNow();
+    }
+    [_byteLock unlock];
 }
 
 @end
 
 #pragma mark - Full streaming download
+
+static NSError *VoiceModelError(NSInteger code, NSString *message) {
+    return [NSError errorWithDomain:kErrorDomain code:code userInfo:@{NSLocalizedDescriptionKey : message ?: @"Voice model error"}];
+}
+
+static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]; }
 
 @interface VoiceStreamDelegate : NSObject <NSURLSessionDataDelegate>
 @property(nonatomic, strong) NSLock *lock;
@@ -113,6 +141,8 @@ static CFTimeInterval VoiceMonotonicNow(void) {
     NSInteger status = [http isKindOfClass:[NSHTTPURLResponse class]] ? http.statusCode : 200;
     NSDictionary *headers = http.allHeaderFields;
     unsigned long long contentRangeTotal = 0;
+    unsigned long long contentRangeStart = 0;
+    BOOL hasContentRangeStart = NO;
     if (status == 206) {
         NSString *range = nil;
         for (NSString *key in headers) {
@@ -120,6 +150,11 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                 range = [headers[key] isKindOfClass:[NSString class]] ? headers[key] : nil;
                 break;
             }
+        }
+        NSScanner *scanner = range.length ? [NSScanner scannerWithString:range] : nil;
+        NSString *unit = nil;
+        if ([scanner scanUpToString:@" " intoString:&unit] && [scanner scanUnsignedLongLong:&contentRangeStart]) {
+            hasContentRangeStart = YES;
         }
         NSRange slashRange = [range rangeOfString:@"/"];
         if (slashRange.location != NSNotFound) {
@@ -137,18 +172,31 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                                             userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithFormat:@"HTTP %ld", (long)status]}];
         disposition = NSURLSessionResponseCancel;
         dispatch_semaphore_signal(self.doneSemaphore);
+    } else if (status == 206 && hasContentRangeStart && contentRangeStart != self.startOffset) {
+        self.failureError = VoiceModelError(kVoiceErrorContentRangeMismatch, @"Content-Range start offset mismatch");
+        disposition = NSURLSessionResponseCancel;
+        dispatch_semaphore_signal(self.doneSemaphore);
     } else {
+        NSError *fileError = nil;
+        BOOL fileOK = YES;
         if (status == 200 && self.startOffset > 0) {
-            [self.fileHandle truncateFileAtOffset:0];
-            [self.fileHandle seekToFileOffset:0];
-            self.startOffset = 0;
+            fileOK = [self.fileHandle truncateAtOffset:0 error:&fileError] && [self.fileHandle seekToOffset:0 error:&fileError];
+            if (fileOK) {
+                self.startOffset = 0;
+            }
         }
-        self.receivedBytes = self.startOffset;
-        unsigned long long fromLength = response.expectedContentLength > 0
-                                            ? (unsigned long long)response.expectedContentLength + (status == 206 ? self.startOffset : 0)
-                                            : 0;
-        self.totalBytes = contentRangeTotal ?: fromLength;
-        self.lastDataTime = VoiceMonotonicNow();
+        if (!fileOK) {
+            self.failureError = fileError ?: VoiceModelError(-34, @"Failed to truncate partial download file");
+            disposition = NSURLSessionResponseCancel;
+            dispatch_semaphore_signal(self.doneSemaphore);
+        } else {
+            self.receivedBytes = self.startOffset;
+            unsigned long long fromLength = response.expectedContentLength > 0 ? (unsigned long long)response.expectedContentLength +
+                                                                                     (status == 206 ? self.startOffset : 0)
+                                                                               : 0;
+            self.totalBytes = contentRangeTotal ?: fromLength;
+            self.lastDataTime = VoiceMonotonicNow();
+        }
     }
     [self.lock unlock];
     return disposition;
@@ -164,7 +212,14 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask didReceiveData:(NSData *)data {
     [self.lock lock];
     if (!self.aborted && !self.failureError && !self.finishedOK) {
-        [self.fileHandle writeData:data];
+        NSError *writeError = nil;
+        if (![self.fileHandle writeData:data error:&writeError]) {
+            self.failureError = writeError ?: VoiceModelError(-34, @"Failed to write partial download data");
+            [dataTask cancel];
+            [self.lock unlock];
+            dispatch_semaphore_signal(self.doneSemaphore);
+            return;
+        }
         self.receivedBytes += data.length;
         self.lastDataTime = VoiceMonotonicNow();
         if (self.firstDataTime == 0) {
@@ -178,7 +233,9 @@ static CFTimeInterval VoiceMonotonicNow(void) {
     [self.lock lock];
     if (!self.aborted) {
         if (error) {
-            self.failureError = error;
+            if (!self.failureError) {
+                self.failureError = error;
+            }
         } else if (!self.failureError) {
             self.finishedOK = YES;
         }
@@ -191,7 +248,8 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 
 #pragma mark - Helpers
 
-static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long *rawSize, NSString **sha256Out) {
+static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long expectedRawSize, unsigned long long *rawSize,
+                      NSString **sha256Out, BOOL (^cancelCheck)(void)) {
     FILE *fin = fopen(srcPath.fileSystemRepresentation, "rb");
     if (!fin) {
         return NO;
@@ -207,6 +265,7 @@ static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long *
     if (inflateInit2(&strm, 15 + 32) != Z_OK) {
         fclose(fin);
         fclose(fout);
+        [[NSFileManager defaultManager] removeItemAtPath:dstPath error:nil];
         return NO;
     }
 
@@ -243,6 +302,10 @@ static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long *
                     break;
                 }
                 total += produced;
+                if ((expectedRawSize > 0 && total > expectedRawSize) || (cancelCheck && cancelCheck())) {
+                    ok = NO;
+                    break;
+                }
             }
             if (ret == Z_STREAM_END) {
                 if (strm.avail_in > 0) {
@@ -262,6 +325,9 @@ static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long *
     if (fclose(fout) != 0) {
         ok = NO;
     }
+    if (ok && cancelCheck && cancelCheck()) {
+        ok = NO;
+    }
 
     if (ok) {
         unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -272,18 +338,14 @@ static BOOL InflateGz(NSString *srcPath, NSString *dstPath, unsigned long long *
         }
         *sha256Out = hex;
         *rawSize = total;
+    } else {
+        [[NSFileManager defaultManager] removeItemAtPath:dstPath error:nil];
     }
     return ok;
 }
 
-static NSError *VoiceModelError(NSInteger code, NSString *message) {
-    return [NSError errorWithDomain:kErrorDomain code:code userInfo:@{NSLocalizedDescriptionKey : message ?: @"Voice model error"}];
-}
-
-static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCocoaErrorDomain code:NSUserCancelledError userInfo:nil]; }
-
 @interface VoiceModelManager ()
-@property(nonatomic, copy) NSString *userModelDirectory;
+@property(nonatomic, copy, readwrite) NSString *userModelDirectory;
 @property(nonatomic, strong) NSBundle *bundle;
 @end
 
@@ -295,8 +357,7 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
 }
 
 - (instancetype)init {
-    NSString *dir = [VoiceSupportRootDirectory() stringByAppendingPathComponent:@"asr"];
-    return [self initWithUserModelDirectory:dir bundle:[NSBundle mainBundle]];
+    return [self initWithUserModelDirectory:VoiceModelDirectory() bundle:[NSBundle mainBundle]];
 }
 
 - (instancetype)initWithUserModelDirectory:(NSString *)userModelDirectory bundle:(NSBundle *)bundle {
@@ -464,9 +525,10 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
         NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[VoiceModelManager downloadURLForGzFileName:gzName source:source]
                                                                cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                            timeoutInterval:3.0];
-        [request setValue:@"bytes=0-524287" forHTTPHeaderField:@"Range"];
+        [request setValue:@"bytes=0-8388607" forHTTPHeaderField:@"Range"];
         [request setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];
         NSURLSessionDataTask *task = [session dataTaskWithRequest:request];
+        [delegate markStarted];
         [task resume];
     }
 
@@ -475,12 +537,13 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
         [NSThread sleepForTimeInterval:0.1];
     }
 
+    CFTimeInterval endTime = VoiceMonotonicNow();
     NSString *winner = nil;
-    NSUInteger bestBytes = 0;
+    double bestRate = 0.0;
     for (VoiceProbeDelegate *delegate in state.delegates) {
-        NSUInteger bytes = [delegate byteCount];
-        if (bytes > bestBytes) {
-            bestBytes = bytes;
+        double rate = [delegate throughputBytesPerSecondAtEndTime:endTime];
+        if (rate > bestRate) {
+            bestRate = rate;
             winner = delegate.source;
         }
     }
@@ -505,7 +568,14 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
         offset = 0;
     }
     NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:partPath];
-    [fh seekToEndOfFile];
+    if (!fh) {
+        return VoiceModelError(-34, @"Could not open partial download file");
+    }
+    NSError *seekError = nil;
+    if (![fh seekToOffset:offset error:&seekError]) {
+        [fh closeAndReturnError:nil];
+        return seekError ?: VoiceModelError(-34, @"Could not seek partial download file");
+    }
 
     VoiceStreamDelegate *delegate = [[VoiceStreamDelegate alloc] init];
     delegate.fileHandle = fh;
@@ -596,7 +666,7 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
     [delegate.lock unlock];
     [task cancel];
     [session invalidateAndCancel];
-    [fh closeFile];
+    [fh closeAndReturnError:nil];
 
     if (resultError) {
         return resultError;
@@ -644,6 +714,57 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
 
 - (NSArray<NSNumber *> *)downloadRetryDelays {
     return @[ @2.0, @5.0 ];
+}
+
+// Inflates and verifies `partPath` into a temp file before atomically replacing the destination.
+- (BOOL)installPartFileAtPath:(NSString *)partPath
+                  forFileName:(NSString *)fileName
+                    cancelled:(BOOL *)cancelledOut
+                        error:(NSError **)errorOut {
+    if (cancelledOut) {
+        *cancelledOut = NO;
+    }
+    if ([self isCancelledForWorkRequest]) {
+        if (cancelledOut) {
+            *cancelledOut = YES;
+        }
+        return NO;
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *tmpName = [NSString stringWithFormat:@"%@.%@.tmp", fileName, [NSUUID UUID].UUIDString];
+    NSString *tmpOut = [self->_userModelDirectory stringByAppendingPathComponent:tmpName];
+    unsigned long long expectedRawSize = [VoiceModelManager expectedRawSizeForModelFile:fileName];
+    unsigned long long rawSize = 0;
+    NSString *sha = nil;
+    BOOL inflated = InflateGz(partPath, tmpOut, expectedRawSize, &rawSize, &sha, ^BOOL {
+        return [self isCancelledForWorkRequest];
+    });
+    BOOL verified = inflated && rawSize == expectedRawSize && [sha isEqualToString:[VoiceModelManager expectedSHA256ForModelFile:fileName]];
+    if (!verified) {
+        [fm removeItemAtPath:tmpOut error:nil];
+        if (errorOut) {
+            *errorOut = VoiceModelError(-13, @"Model checksum mismatch");
+        }
+        return NO;
+    }
+    if ([self isCancelledForWorkRequest]) {
+        [fm removeItemAtPath:tmpOut error:nil];
+        if (cancelledOut) {
+            *cancelledOut = YES;
+        }
+        return NO;
+    }
+
+    NSString *destPath = [self->_userModelDirectory stringByAppendingPathComponent:fileName];
+    if (rename(tmpOut.fileSystemRepresentation, destPath.fileSystemRepresentation) != 0) {
+        int err = errno;
+        [fm removeItemAtPath:tmpOut error:nil];
+        if (errorOut) {
+            *errorOut = [NSError errorWithDomain:NSPOSIXErrorDomain code:err userInfo:nil];
+        }
+        return NO;
+    }
+    return YES;
 }
 
 - (void)ensureModelFiles:(NSArray<NSString *> *)fileNames
@@ -740,24 +861,56 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
                     NSString *partPath = [self->_userModelDirectory stringByAppendingPathComponent:partName];
 
                     __block double lastReportedFraction = -1;
-                    NSError *dlError =
-                        [self downloadGzFileName:gzName
-                                          source:source
-                                        partPath:partPath
-                                        progress:^(double fileFraction) {
-                                            if (fileFraction - lastReportedFraction < 0.005 && fileFraction < 1.0) {
-                                                return;
-                                            }
-                                            lastReportedFraction = fileFraction;
-                                            NSUInteger doneCount = totalFiles >= pending.count ? (totalFiles - pending.count) : 0;
-                                            double overall = ((double)(doneCount + i) + fileFraction) / (double)totalFiles;
-                                            [self notifyProgress:progress
-                                                        fraction:MIN(1.0, overall)
-                                                          status:[NSString stringWithFormat:@"Downloading %@ (%@) %.0f%%", labelCopy,
-                                                                                            source, fileFraction * 100.0]];
-                                        }];
+                    NSError *dlError = nil;
+                    BOOL installed = NO;
+                    // Second pass restarts from offset 0 after an HTTP 416 or mismatched Content-Range.
+                    for (NSUInteger downloadPass = 0; downloadPass < 2; downloadPass++) {
+                        dlError =
+                            [self downloadGzFileName:gzName
+                                              source:source
+                                            partPath:partPath
+                                            progress:^(double fileFraction) {
+                                                if (fileFraction - lastReportedFraction < 0.005 && fileFraction < 1.0) {
+                                                    return;
+                                                }
+                                                lastReportedFraction = fileFraction;
+                                                NSUInteger doneCount = totalFiles >= pending.count ? (totalFiles - pending.count) : 0;
+                                                double overall = ((double)(doneCount + i) + fileFraction) / (double)totalFiles;
+                                                [self notifyProgress:progress
+                                                            fraction:MIN(1.0, overall)
+                                                              status:[NSString stringWithFormat:@"Downloading %@ (%@) %.0f%%", labelCopy,
+                                                                                                source, fileFraction * 100.0]];
+                                            }];
+                        if ([self isCancelledForWorkRequest]) {
+                            cancelled = YES;
+                            break;
+                        }
+                        if (!dlError) {
+                            break;
+                        }
+                        BOOL is416 = [dlError.domain isEqualToString:kErrorDomain] && dlError.code == 416;
+                        BOOL isRangeMismatch =
+                            [dlError.domain isEqualToString:kErrorDomain] && dlError.code == kVoiceErrorContentRangeMismatch;
+                        if (downloadPass > 0 || (!is416 && !isRangeMismatch)) {
+                            break;
+                        }
+                        if (is416) {
+                            // A complete .part from an earlier crash can already satisfy 416; install it if so.
+                            BOOL partCancelled = NO;
+                            if ([self installPartFileAtPath:partPath forFileName:fileName cancelled:&partCancelled error:nil]) {
+                                dlError = nil;
+                                installed = YES;
+                                break;
+                            }
+                            if (partCancelled) {
+                                cancelled = YES;
+                                break;
+                            }
+                        }
+                        [fm removeItemAtPath:partPath error:nil];
+                    }
 
-                    if ([self isCancelledForWorkRequest]) {
+                    if (cancelled || [self isCancelledForWorkRequest]) {
                         cancelled = YES;
                         break;
                     }
@@ -768,31 +921,25 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
                         continue;
                     }
 
-                    [self notifyProgress:progress
-                                fraction:MIN(1.0, ((double)(totalFiles - pending.count + i) + 0.98) / (double)totalFiles)
-                                  status:[NSString stringWithFormat:@"Verifying %@…", labelCopy]];
-                    NSString *tmpOut =
-                        [self->_userModelDirectory stringByAppendingPathComponent:[fileName stringByAppendingString:@".tmp"]];
-                    [fm removeItemAtPath:tmpOut error:nil];
-                    unsigned long long rawSize = 0;
-                    NSString *sha = nil;
-                    BOOL inflated = InflateGz(partPath, tmpOut, &rawSize, &sha);
-                    BOOL verified = inflated && rawSize == [VoiceModelManager expectedRawSizeForModelFile:fileName] &&
-                                    [sha isEqualToString:[VoiceModelManager expectedSHA256ForModelFile:fileName]];
-                    if (!verified) {
-                        [fm removeItemAtPath:partPath error:nil];
-                        [fm removeItemAtPath:tmpOut error:nil];
-                        lastError = VoiceModelError(-13, @"Model checksum mismatch");
-                        continue;
-                    }
-
-                    NSString *destPath = [self->_userModelDirectory stringByAppendingPathComponent:fileName];
-                    [fm removeItemAtPath:destPath error:nil];
-                    NSError *moveError = nil;
-                    [fm moveItemAtPath:tmpOut toPath:destPath error:&moveError];
-                    if (moveError) {
-                        lastError = moveError;
-                        continue;
+                    if (!installed) {
+                        [self notifyProgress:progress
+                                    fraction:MIN(1.0, ((double)(totalFiles - pending.count + i) + 0.98) / (double)totalFiles)
+                                      status:[NSString stringWithFormat:@"Verifying %@…", labelCopy]];
+                        BOOL verifyCancelled = NO;
+                        NSError *installError = nil;
+                        installed = [self installPartFileAtPath:partPath
+                                                    forFileName:fileName
+                                                      cancelled:&verifyCancelled
+                                                          error:&installError];
+                        if (!installed) {
+                            if (verifyCancelled) {
+                                cancelled = YES;
+                                break;
+                            }
+                            [fm removeItemAtPath:partPath error:nil];
+                            lastError = installError ?: VoiceModelError(-13, @"Model checksum mismatch");
+                            continue;
+                        }
                     }
                     [fm removeItemAtPath:partPath error:nil];
                     for (NSString *s in sources) {
@@ -812,6 +959,9 @@ static NSError *VoiceCancelledError(void) { return [NSError errorWithDomain:NSCo
             }
         }
 
+        if ([self isCancelledForWorkRequest]) {
+            cancelled = YES;
+        }
         BOOL allInstalled = YES;
         for (NSString *fileName in requested) {
             if (![self installedPathForModelFile:fileName]) {

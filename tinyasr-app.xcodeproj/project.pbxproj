@@ -396,7 +396,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "set -euo pipefail\nSRC=\"${SRCROOT}/tinyasr/models-unpacked\"\nDEST=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Resources/asr\"\nfor model in zh.tzf en-es-it-pt.tzf silero_vad.onnx; do\n    if [ ! -f \"${SRC}/${model}\" ]; then\n        echo \"error: ${SRC}/${model} missing - run: bash scripts/fetch-asr-models.sh all\" >&2\n        exit 1\n    fi\ndone\nmkdir -p \"${DEST}\"\nfor model in zh.tzf en-es-it-pt.tzf silero_vad.onnx; do\n    src_size=$(stat -f%z \"${SRC}/${model}\")\n    dst_size=0\n    if [ -f \"${DEST}/${model}\" ]; then\n        dst_size=$(stat -f%z \"${DEST}/${model}\")\n    fi\n    if [ \"${src_size}\" != \"${dst_size}\" ]; then\n        echo \"Bundling ${model}\"\n        cp \"${SRC}/${model}\" \"${DEST}/${model}\"\n    fi\ndone";
+			shellScript = "set -euo pipefail\nSRC=\"${SRCROOT}/tinyasr/models-unpacked\"\nDEST=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}/Contents/Resources/asr\"\nfor model in zh.tzf en-es-it-pt.tzf silero_vad.onnx; do\n    if [ ! -f \"${SRC}/${model}\" ]; then\n        echo \"error: ${SRC}/${model} missing - run: bash scripts/fetch-asr-models.sh all\" >&2\n        exit 1\n    fi\ndone\nmkdir -p \"${DEST}\"\nfor model in zh.tzf en-es-it-pt.tzf silero_vad.onnx; do\n    if [ ! -f \"${DEST}/${model}\" ] || ! cmp -s \"${SRC}/${model}\" \"${DEST}/${model}\"; then\n        echo \"Bundling ${model}\"\n        cp \"${SRC}/${model}\" \"${DEST}/${model}\"\n    fi\ndone";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -508,6 +508,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/tinyasr/dist/lib",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lz",
@@ -551,6 +552,7 @@
 					"$(inherited)",
 					"$(SRCROOT)/tinyasr/dist/lib",
 				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lz",

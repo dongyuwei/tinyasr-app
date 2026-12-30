@@ -15,7 +15,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)pushSamples:(const float *)samples count:(NSUInteger)count sessionToken:(NSUInteger)sessionToken;
 - (void)pushBufferedPCMData:(NSData *)pcmData sessionToken:(NSUInteger)sessionToken;
 - (void)finishSessionForToken:(NSUInteger)sessionToken completion:(nullable void (^)(void))completion;
-- (void)cancelSession;
+- (void)cancelSessionForToken:(NSUInteger)sessionToken;
 
 - (void)detectLanguageWithSamples:(const float *)samples
                             count:(NSUInteger)count

@@ -1,13 +1,27 @@
 #import "VoiceLanguageCatalog.h"
+#import "VoiceModelManager.h"
 #import "VoicePreferences.h"
 #import "VoiceSupport.h"
 #import "VoiceTheme.h"
 #import <XCTest/XCTest.h>
 
 @interface TestVoiceCatalog : XCTestCase
+@property(nonatomic, strong) NSMutableArray<NSString *> *defaultsSuites;
 @end
 
 @implementation TestVoiceCatalog
+
+- (void)setUp {
+    [super setUp];
+    self.defaultsSuites = [NSMutableArray array];
+}
+
+- (void)tearDown {
+    for (NSString *suite in self.defaultsSuites) {
+        [[[NSUserDefaults alloc] initWithSuiteName:suite] removePersistentDomainForName:suite];
+    }
+    [super tearDown];
+}
 
 - (void)testAllCatalogLanguagesHaveModelFileSizeAndHash {
     NSArray<NSDictionary *> *languages = [VoiceLanguageCatalog allLanguages];
@@ -79,8 +93,9 @@
 }
 
 - (void)testPreferenceDefaultsFavourTheBundledLanguages {
-    NSUserDefaults *defaults =
-        [[NSUserDefaults alloc] initWithSuiteName:[@"voice-prefs-" stringByAppendingString:[NSUUID UUID].UUIDString]];
+    NSString *suite = [@"voice-prefs-" stringByAppendingString:[NSUUID UUID].UUIDString];
+    [self.defaultsSuites addObject:suite];
+    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suite];
     VoiceRegisterDefaultPreferences(defaults);
     XCTAssertEqualObjects([defaults stringForKey:VoiceLanguagePreferenceKey], @"zh-Hans");
     XCTAssertEqualObjects([defaults stringForKey:VoiceAutoCandidatesPreferenceKey], @"zh-Hans,en");
@@ -94,6 +109,8 @@
     NSString *root = VoiceSupportRootDirectory();
     XCTAssertTrue([root hasSuffix:@"TinyAsrApp"]);
     XCTAssertEqualObjects(VoiceModelDirectory(), [root stringByAppendingPathComponent:@"models"]);
+    VoiceModelManager *manager = [[VoiceModelManager alloc] init];
+    XCTAssertEqualObjects(manager.userModelDirectory, VoiceModelDirectory());
 }
 
 - (void)testHUDThemePalette {

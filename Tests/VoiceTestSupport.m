@@ -79,6 +79,9 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
 
 @implementation VoiceFakeEngine {
     NSUInteger _pushIndex;
+    NSUInteger _activeToken;
+    NSUInteger _lastCancelledToken;
+    NSMutableArray<NSNumber *> *_cancelledTokens;
 }
 
 - (instancetype)init {
@@ -89,8 +92,27 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
         _lidStatus = 1;
         _lidLanguage = @"zh-Hans";
         _lidProbability = 0.95f;
+        _cancelledTokens = [NSMutableArray array];
     }
     return self;
+}
+
+- (NSUInteger)activeToken {
+    @synchronized(self) {
+        return _activeToken;
+    }
+}
+
+- (NSUInteger)lastCancelledToken {
+    @synchronized(self) {
+        return _lastCancelledToken;
+    }
+}
+
+- (NSArray<NSNumber *> *)cancelledTokens {
+    @synchronized(self) {
+        return [_cancelledTokens copy];
+    }
 }
 
 - (void)startSessionWithLanguage:(NSString *)language
@@ -99,6 +121,11 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
                       completion:(void (^)(BOOL, NSError *, NSUInteger))completion {
     _startCount++;
     _lastStartedLanguage = [language copy];
+    if (_startSucceeds) {
+        @synchronized(self) {
+            _activeToken = _nextToken;
+        }
+    }
     if (completion) {
         completion(_startSucceeds, _startError, _startSucceeds ? _nextToken : 0);
     }
@@ -121,16 +148,37 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
 
 - (void)finishSessionForToken:(NSUInteger)sessionToken completion:(void (^)(void))completion {
     _finishCount++;
-    if (_finishEvents.count > 0 && self.onEvents) {
-        self.onEvents(_finishEvents, sessionToken);
-    }
-    if (completion) {
-        completion();
+    void (^deliver)(void) = ^{
+        if (sessionToken == _activeToken) {
+            _activeToken = 0;
+        }
+        if (_finishEvents.count > 0 && self.onEvents) {
+            self.onEvents(_finishEvents, sessionToken);
+        }
+        if (completion) {
+            completion();
+        }
+    };
+    if ([NSThread isMainThread]) {
+        deliver();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), deliver);
     }
 }
 
-- (void)cancelSession {
-    _cancelCount++;
+- (void)cancelSessionForToken:(NSUInteger)sessionToken {
+    if (sessionToken == 0) {
+        return;
+    }
+    @synchronized(self) {
+        if (_activeToken == 0 || _activeToken != sessionToken) {
+            return;
+        }
+        _activeToken = 0;
+        _cancelCount++;
+        _lastCancelledToken = sessionToken;
+        [_cancelledTokens addObject:@(sessionToken)];
+    }
 }
 
 - (void)detectLanguageWithSamples:(const float *)samples
@@ -159,6 +207,8 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
     _pushedBytes = 0;
     _lidCallCount = 0;
     _pushIndex = 0;
+    _lastCancelledToken = 0;
+    [_cancelledTokens removeAllObjects];
 }
 
 @end

@@ -118,11 +118,65 @@
     XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:1.8], @"0.8 s after the first press");
 }
 
-- (void)testZeroTimestampsStillAllowATap {
+- (void)testZeroAndNegativeTimestampsNeverTrigger {
     VoiceHotkeyState state;
     VoiceHotkeyReset(&state);
     [self press:&state time:0];
-    XCTAssertTrue([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:0]);
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:0]);
+
+    VoiceHotkeyReset(&state);
+    [self press:&state time:1.0];
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:0]);
+
+    VoiceHotkeyReset(&state);
+    [self press:&state time:10.0];
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:9.0], @"negative delta must not pass");
+    XCTAssertFalse(state.triggerDown);
+
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:NSEventModifierFlagShift time:20.0]);
+    XCTAssertTrue([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:20.1]);
+}
+
+- (void)testLeftShiftHeldThenRightShiftReleaseDoesNotStickTrigger {
+    const NSUInteger shiftOnly = NSEventModifierFlagShift;
+    const NSUInteger leftFlags = shiftOnly | kVoiceDeviceLeftShiftMask;
+    const NSUInteger bothFlags = shiftOnly | kVoiceDeviceLeftShiftMask | kVoiceDeviceRightShiftMask;
+
+    VoiceHotkeyState state;
+    VoiceHotkeyReset(&state);
+    XCTAssertFalse([self flags:&state keyCode:kVoiceLeftShiftKeyCode modifiers:leftFlags time:1.0]);
+    XCTAssertTrue(state.otherShiftDown);
+
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:bothFlags time:1.1]);
+    // Release Right Shift while Left Shift is still physically held: flags still carry generic Shift.
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:leftFlags time:1.2]);
+    XCTAssertFalse(state.triggerDown, @"releasing Right Shift must clear triggerDown even with Left Shift held");
+
+    XCTAssertFalse([self flags:&state keyCode:kVoiceLeftShiftKeyCode modifiers:0 time:1.3]);
+    XCTAssertFalse(state.otherShiftDown);
+
+    // A clean Right Shift tap afterwards still works.
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:(shiftOnly | kVoiceDeviceRightShiftMask) time:2.0]);
+    XCTAssertTrue([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:2.1]);
+}
+
+- (void)testLeftShiftPressedDuringRightShiftInterruptsTapAndRecovers {
+    const NSUInteger rightFlags = NSEventModifierFlagShift | kVoiceDeviceRightShiftMask;
+    const NSUInteger bothFlags = NSEventModifierFlagShift | kVoiceDeviceLeftShiftMask | kVoiceDeviceRightShiftMask;
+
+    VoiceHotkeyState state;
+    VoiceHotkeyReset(&state);
+    [self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:rightFlags time:1.0];
+    XCTAssertFalse([self flags:&state keyCode:kVoiceLeftShiftKeyCode modifiers:bothFlags time:1.1]);
+    XCTAssertFalse([self flags:&state
+                       keyCode:kVoiceHotkeyKeyCode
+                     modifiers:(NSEventModifierFlagShift | kVoiceDeviceLeftShiftMask)
+                          time:1.2]);
+    XCTAssertFalse(state.triggerDown);
+    [self flags:&state keyCode:kVoiceLeftShiftKeyCode modifiers:0 time:1.3];
+
+    [self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:rightFlags time:2.0];
+    XCTAssertTrue([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:2.1]);
 }
 
 - (void)testEscapeIsOnlyACancelOnKeyDown {

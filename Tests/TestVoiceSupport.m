@@ -100,6 +100,18 @@
     XCTAssertEqualObjects(VoiceTailData(big, 100), big);
 }
 
+- (void)testSupplementaryPlaneCJKJoiningHasNoSpace {
+    NSString *extB1 = @"\U00020000";
+    NSString *extB2 = @"\U00020001";
+    XCTAssertEqualObjects(VoiceJoinTexts(extB1, extB2), [extB1 stringByAppendingString:extB2]);
+    XCTAssertEqualObjects(VoiceJoinWords(@[ [self word:extB1 join:NO], [self word:extB2 join:NO] ]), @"\U00020000\U00020001");
+    XCTAssertEqualObjects(VoiceJoinTexts(extB1, @"中文"), @"\U00020000中文");
+    XCTAssertEqualObjects(VoiceJoinTexts(extB1, @"hello"), @"\U00020000 hello");
+    XCTAssertEqualObjects(VoiceJoinTexts(@"hello", extB1), @"hello \U00020000");
+    XCTAssertEqualObjects(VoiceStringByKeepingTail(@"abcdef", 0), @"");
+    XCTAssertEqualObjects(VoiceStringByKeepingTail(nil, 0), @"");
+}
+
 - (void)testStringByKeepingTailNeverSplitsSurrogatePairs {
     NSMutableString *s = [NSMutableString string];
     for (int i = 0; i < 62; i++) {

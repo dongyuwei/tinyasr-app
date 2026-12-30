@@ -6,7 +6,11 @@ set -eu
 sh scripts/get-tinyasr.sh
 bash scripts/fetch-asr-models.sh zh en lid
 
-DERIVED_DATA_DIR=/tmp/tinyasr-app-tests/derived-data
+DERIVED_DATA_DIR="$(mktemp -d "/tmp/tinyasr-app-tests-${UID:-$(id -u)}.XXXXXX")"
+trap 'rm -rf "${DERIVED_DATA_DIR}"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 xcodebuild test -project tinyasr-app.xcodeproj -scheme TinyAsrAppTests \
     -derivedDataPath "${DERIVED_DATA_DIR}" \
     CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO

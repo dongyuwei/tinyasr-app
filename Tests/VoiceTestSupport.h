@@ -48,6 +48,9 @@ NSURL *VoiceTestWriteWAVURL(NSString *directory, NSString *fileName, NSTimeInter
 @property(nonatomic, readonly) NSUInteger pushCount;
 @property(nonatomic, readonly) NSUInteger pushedBytes;
 @property(nonatomic, readonly) NSUInteger lidCallCount;
+@property(nonatomic, readonly) NSUInteger activeToken;
+@property(nonatomic, readonly) NSUInteger lastCancelledToken;
+@property(nonatomic, readonly, copy) NSArray<NSNumber *> *cancelledTokens;
 @property(nonatomic, copy, nullable) NSArray<NSString *> *lastLIDCandidates;
 @property(nonatomic, copy, nullable) NSString *lastStartedLanguage;
 

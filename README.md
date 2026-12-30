@@ -54,13 +54,16 @@ tinyasr languages                                        # every code + built-in
 ```
 
 The CLI and the app share `~/Library/Application Support/TinyAsrApp/models`, so a model downloaded by
-either one is reused by the other.
+either one is reused by the other. `--timeout <seconds>` (default 900) bounds transcription even if the
+native engine stalls; exit code is 1 on failure or timeout and 2 on a usage error.
 
 ## Models
 
 Chinese (`zh.tzf`) and English (`en-es-it-pt.tzf`) plus the VAD (`silero_vad.onnx`) are bundled in the
-app, so dictation in those languages needs no download. Every other language — and the tinylid
-detector used by `auto` — downloads on demand (≈30–48 MB) from hf-mirror.com or GitHub, verified by
+app (`Contents/Resources/asr`), so dictation in those languages needs no download. The standalone CLI
+binary has no bundled models: it downloads whatever it needs — including `zh`/`en` and VAD, and the
+tinylid detector for `--language auto` — into the shared `models` directory above. Every other language
+and the tinylid detector download on demand (≈30–48 MB) from hf-mirror.com or GitHub, verified by
 SHA-256 and size of the uncompressed bytes, with resume, source racing and retries.
 
 ## Notes and limitations

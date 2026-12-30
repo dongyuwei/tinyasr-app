@@ -15,7 +15,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)pushBufferedPCMData:(NSData *)pcmData sessionToken:(NSUInteger)sessionToken;
 - (void)finishSessionForToken:(NSUInteger)sessionToken completion:(nullable void (^)(void))completion;
-- (void)cancelSession;
+// Cancels only when sessionToken matches the engine's active session; token 0 is a no-op.
+- (void)cancelSessionForToken:(NSUInteger)sessionToken;
 
 - (void)detectLanguageWithSamples:(const float *)samples
                             count:(NSUInteger)count

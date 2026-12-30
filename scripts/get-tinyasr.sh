@@ -18,24 +18,40 @@ LID_HDR_FILE="${DIST_DIR}/include/tinylid.h"
 STAMP_FILE="${DIST_DIR}/.build-stamp"
 
 export PATH="${HOME}/.cargo/bin:${PATH}"
+export GIT_HTTP_LOW_SPEED_LIMIT=1024
+export GIT_HTTP_LOW_SPEED_TIME=60
+
+LOCK_FILE="${ROOT_DIR}/scripts/tinyasr-Cargo.lock"
+LOCK_SHA="$(shasum -a 256 "${LOCK_FILE}" | awk '{print $1}')"
+SCRIPT_SHA="$(shasum -a 256 "$0" | awk '{print $1}')"
+SAVED_STAMP="$(cat "${STAMP_FILE}" 2>/dev/null || true)"
+
+if [ "${FORCE_TINYASR_REBUILD:-0}" != "1" ] \
+    && [ -f "${LIB_FILE}" ] && [ -f "${HDR_FILE}" ] && [ -f "${LID_HDR_FILE}" ] && [ -f "${STAMP_FILE}" ] \
+    && xcrun lipo "${LIB_FILE}" -verify_arch arm64 x86_64 2>/dev/null; then
+    if command -v rustc >/dev/null 2>&1; then
+        STAMP_VALUE="${TINYASR_COMMIT}:${SCRIPT_SHA}:$(rustc --version):${LOCK_SHA}"
+        if [ "${SAVED_STAMP}" = "${STAMP_VALUE}" ]; then
+            echo "tinyasr already built (pinned ${TINYASR_COMMIT}), skip Rust build"
+            exit 0
+        fi
+    else
+        case "${SAVED_STAMP}" in
+            "${TINYASR_COMMIT}:${SCRIPT_SHA}:"*":${LOCK_SHA}")
+                echo "tinyasr already built (pinned ${TINYASR_COMMIT}), skip Rust build (Rust not installed)"
+                exit 0
+                ;;
+        esac
+    fi
+fi
+
 if ! command -v cargo >/dev/null 2>&1 || ! command -v rustc >/dev/null 2>&1; then
     echo "ERROR: cargo/rustc not found. Install Rust via rustup (https://rustup.rs)." >&2
     exit 1
 fi
 
-LOCK_FILE="${ROOT_DIR}/scripts/tinyasr-Cargo.lock"
-LOCK_SHA="$(shasum -a 256 "${LOCK_FILE}" | awk '{print $1}')"
-SCRIPT_SHA="$(shasum -a 256 "$0" | awk '{print $1}')"
 RUSTC_VERSION="$(rustc --version)"
 STAMP_VALUE="${TINYASR_COMMIT}:${SCRIPT_SHA}:${RUSTC_VERSION}:${LOCK_SHA}"
-
-if [ "${FORCE_TINYASR_REBUILD:-0}" != "1" ] \
-    && [ -f "${LIB_FILE}" ] && [ -f "${HDR_FILE}" ] && [ -f "${LID_HDR_FILE}" ] && [ -f "${STAMP_FILE}" ] \
-    && [ "$(cat "${STAMP_FILE}")" = "${STAMP_VALUE}" ] \
-    && xcrun lipo "${LIB_FILE}" -verify_arch arm64 x86_64 2>/dev/null; then
-    echo "tinyasr already built (pinned ${TINYASR_COMMIT}), skip Rust build"
-    exit 0
-fi
 
 if command -v rustup >/dev/null 2>&1; then
     rustup target add aarch64-apple-darwin x86_64-apple-darwin

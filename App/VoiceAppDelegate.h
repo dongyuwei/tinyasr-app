@@ -17,12 +17,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nonatomic, strong) NSUserDefaults *preferences;
 // Injectable seams: production values are built in applicationDidFinishLaunching, tests swap them out.
-@property(nonatomic, strong) VoiceSessionController *sessionController;
+@property(nonatomic, strong, nullable) VoiceSessionController *sessionController;
 @property(nonatomic, strong) VoiceFileTranscriber *fileTranscriber;
 @property(nonatomic, strong) VoiceHUDPanel *hudPanel;
 @property(nonatomic, strong) VoiceHotkeyMonitor *hotkeyMonitor;
 @property(nonatomic, strong) id<VoiceTextOutputWriting> textOutput;
+// Clipboard writer for every fallback path (typing failure or unverified target focus). Defaults
+// lazily to a VoiceClipboardOutput via outputWriterForMode:; tests inject a fake.
+@property(nonatomic, strong) id<VoiceTextOutputWriting> fallbackTextOutput;
 @property(nonatomic, strong) VoiceModelManager *modelManager;
+
+// Test seams for focus checks and target activation; default to NSWorkspace / NSRunningApplication.
+@property(nonatomic, copy, nullable) pid_t (^frontmostPIDProvider)(void);
+@property(nonatomic, copy, nullable) BOOL (^activateApplicationHandler)(pid_t pid);
 
 - (void)startDictation;
 - (void)stopDictation;

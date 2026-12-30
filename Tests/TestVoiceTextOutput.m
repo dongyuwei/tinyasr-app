@@ -1,5 +1,27 @@
 #import "VoiceTextOutput.h"
+#import <ApplicationServices/ApplicationServices.h>
 #import <XCTest/XCTest.h>
+
+@interface VoiceTypedOutput (Testing)
+- (BOOL)postChunk:(NSString *)chunk source:(CGEventSourceRef)source;
+- (BOOL)postKeyWithKeyCode:(unsigned short)keyCode text:(NSString *)text source:(CGEventSourceRef)source;
+@end
+
+@interface VoiceKeyRecordingTypedOutput : VoiceTypedOutput
+@property(nonatomic, strong) NSMutableArray<NSNumber *> *postedKeyCodes;
+@property(nonatomic, strong) NSMutableArray<NSString *> *postedTexts;
+@end
+
+@implementation VoiceKeyRecordingTypedOutput
+
+- (BOOL)postKeyWithKeyCode:(unsigned short)keyCode text:(NSString *)text source:(CGEventSourceRef)source {
+    (void)source;
+    [self.postedKeyCodes addObject:@(keyCode)];
+    [self.postedTexts addObject:text ?: @""];
+    return YES;
+}
+
+@end
 
 @interface TestVoiceTextOutput : XCTestCase
 @end
@@ -60,6 +82,45 @@
 - (void)testEmptyStringIsRejected {
     VoiceTypedOutput *output = [[VoiceTypedOutput alloc] init];
     XCTAssertFalse([output emitString:@""]);
+}
+
+- (void)testNewlineUsesUnicodeTextWithZeroKeyCodeNotReturn {
+    VoiceKeyRecordingTypedOutput *output = [[VoiceKeyRecordingTypedOutput alloc] init];
+    output.postedKeyCodes = [NSMutableArray array];
+    output.postedTexts = [NSMutableArray array];
+
+    XCTAssertTrue([output postChunk:@"\n" source:NULL]);
+    XCTAssertEqualObjects(output.postedKeyCodes, (@[ @0 ]));
+    XCTAssertEqualObjects(output.postedTexts, (@[ @"\n" ]));
+}
+
+- (void)testAsyncEmitWithEventPosterDeliversCompletionOnMainQueue {
+    VoiceTypedOutput *output = [[VoiceTypedOutput alloc] init];
+    NSMutableArray<NSString *> *chunks = [NSMutableArray array];
+    output.eventPoster = ^(NSString *chunk) {
+        [chunks addObject:chunk];
+    };
+
+    XCTestExpectation *done = [self expectationWithDescription:@"async completion"];
+    [output emitString:@"hello\nworld"
+            completion:^(BOOL emitted) {
+                XCTAssertTrue([NSThread isMainThread]);
+                XCTAssertTrue(emitted);
+                [done fulfill];
+            }];
+    [self waitForExpectations:@[ done ] timeout:1.0];
+    XCTAssertEqualObjects(chunks, (@[ @"hello", @"\n", @"world" ]));
+}
+
+- (void)testAsyncEmitRejectsEmptyString {
+    VoiceTypedOutput *output = [[VoiceTypedOutput alloc] init];
+    XCTestExpectation *done = [self expectationWithDescription:@"empty completion"];
+    [output emitString:@""
+            completion:^(BOOL emitted) {
+                XCTAssertFalse(emitted);
+                [done fulfill];
+            }];
+    [self waitForExpectations:@[ done ] timeout:1.0];
 }
 
 @end

@@ -31,7 +31,8 @@ FOUNDATION_EXPORT NSString *const VoiceAudioFileErrorDomain;
 - (BOOL)seekToStartWithError:(NSError **)error;
 - (void)close;
 
-// Convenience for short buffers (language detection heads, tests): decodes at most `maxSeconds`.
+// Convenience for short buffers (language detection heads, tests): decodes at most `maxSeconds`
+// (`maxSeconds <= 0` decodes to EOF). Safe to call on a background thread.
 + (nullable NSData *)sampleDataForURL:(NSURL *)url maxSeconds:(NSTimeInterval)maxSeconds error:(NSError **)error;
 
 @end

@@ -26,6 +26,8 @@ typedef NS_ENUM(NSInteger, VoiceSessionState) {
 // Called on the main thread once the final decode finished; transcript is the full committed text.
 - (void)voiceSessionDidFinish:(VoiceSessionController *)session transcript:(NSString *)transcript;
 - (void)voiceSessionDidFail:(VoiceSessionController *)session status:(NSString *)status;
+// Called on the main thread after an explicit cancel returns the session to Idle.
+- (void)voiceSessionDidCancel:(VoiceSessionController *)session;
 @end
 
 // Drives one dictation session: microphone permission → model readiness (download on demand) →
@@ -44,8 +46,9 @@ typedef NS_ENUM(NSInteger, VoiceSessionState) {
 @property(nonatomic, weak, nullable) id<VoiceSessionDelegate> delegate;
 @property(nonatomic, strong) id<VoiceRecognizing> engine;
 @property(nonatomic, strong) id<VoiceAudioCapturing> audioCapture;
-// Injectable so tests never raise a microphone permission prompt.
+// Injectable so tests never raise a microphone permission prompt or open System Settings.
 @property(nonatomic, copy) void (^microphoneAccessRequest)(void (^_Nullable)(BOOL granted));
+@property(nonatomic, copy) void (^openSettingsURL)(NSURL *url);
 
 - (instancetype)initWithPreferences:(NSUserDefaults *)preferences
                        modelManager:(VoiceModelManager *)modelManager

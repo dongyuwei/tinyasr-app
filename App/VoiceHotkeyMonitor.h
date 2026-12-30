@@ -6,10 +6,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Global Right Shift monitoring for a menu bar app (no input method, so no IMK event hook).
 //
-// Two paths are attempted, both feeding the same pure VoiceHotkey state machine:
-//   1. a listen-only CGEvent tap — sees every key/mouse event system wide, needs Accessibility
-//      permission (Privacy & Security → Accessibility);
-//   2. NSEvent global + local monitors — no permission, but key delivery is less reliable.
+// A listen-only CGEvent tap feeds the VoiceHotkey state machine when Accessibility is granted
+// (Privacy & Security → Accessibility). Only when the tap cannot be created does it fall back to
+// NSEvent global + local monitors so both paths never feed events into the same tap.
 typedef struct {
     VoiceHotkeyEventType type;
     unsigned short keyCode;

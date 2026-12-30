@@ -5,6 +5,40 @@
 #import "VoiceTestSupport.h"
 #import <XCTest/XCTest.h>
 
+// Blocks the streaming thread inside the first push until the test releases the gate, so cancellation
+// during an active engine session is deterministic.
+@interface VoiceBlockingPushFakeEngine : VoiceFakeEngine
+
+@property(nonatomic) dispatch_semaphore_t pushEntered;
+@property(nonatomic) dispatch_semaphore_t pushGate;
+
+@end
+
+@implementation VoiceBlockingPushFakeEngine {
+    BOOL _blockedOnce;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _pushEntered = dispatch_semaphore_create(0);
+        _pushGate = dispatch_semaphore_create(0);
+    }
+    return self;
+}
+
+- (void)pushBufferedPCMData:(NSData *)pcmData sessionToken:(NSUInteger)sessionToken {
+    // Only the streaming thread calls pushBufferedPCMData, so no lock is held across the gate wait.
+    if (!_blockedOnce) {
+        _blockedOnce = YES;
+        dispatch_semaphore_signal(_pushEntered);
+        dispatch_semaphore_wait(_pushGate, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    }
+    [super pushBufferedPCMData:pcmData sessionToken:sessionToken];
+}
+
+@end
+
 @interface TestVoiceFileTranscriber : XCTestCase
 @property(nonatomic, copy) NSString *tempDir;
 @end
@@ -223,29 +257,152 @@
                           }];
     [self waitForExpectationsWithTimeout:30.0 handler:nil];
     XCTAssertNotNil(error);
-    // A file whose head is pure silence never yields a language, so detection stops at the first
-    // stage instead of walking all three windows.
-    XCTAssertEqual(engine.lidCallCount, (NSUInteger)1);
+    // A 20 s file walks 3 s -> 6 s -> 30 s windows and only gives up at the final stage.
+    XCTAssertEqual(engine.lidCallCount, (NSUInteger)3);
     XCTAssertTrue([error.localizedDescription containsString:@"No speech"] || [error.localizedDescription containsString:@"empty"], @"%@",
                   error);
 }
 
-- (void)testCancelStopsTranscription {
-    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"cancel.wav", 2.0, 16000.0, 1, NO);
+- (void)testAutoLanguageEscalatesAndAcceptsValidLowProbabilitySpeechAtLastStage {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"low-conf.wav", 20.0, 16000.0, 1, NO);
     VoiceFakeEngine *engine = [[VoiceFakeEngine alloc] init];
+    engine.lidLanguage = @"en";
+    engine.lidProbability = 0.45f; // below the 0.70 and 0.60 early-stage thresholds
+    engine.pushEventScript = @[ @[ [self eventWithText:@"kept"] ] ];
     VoiceFileTranscriber *transcriber = [self transcriberWithEngine:engine modelManager:[self modelManagerWithBundledModels]];
+
+    XCTestExpectation *done = [self expectationWithDescription:@"low prob escalation"];
+    __block NSString *transcript = nil;
+    [transcriber transcribeFileAtURL:url
+                            language:VoiceAutoLanguage
+                    sourcePreference:VoiceDownloadSourceMirror
+                            progress:nil
+                          completion:^(NSString *text, NSError *error) {
+                              XCTAssertNil(error, @"%@", error);
+                              transcript = text;
+                              [done fulfill];
+                          }];
+    [self waitForExpectationsWithTimeout:30.0 handler:nil];
+    XCTAssertEqual(engine.lidCallCount, (NSUInteger)3);
+    XCTAssertEqualObjects(engine.lastStartedLanguage, @"en");
+    XCTAssertEqualObjects(transcript, @"kept");
+}
+
+- (void)testCancelStopsTranscription {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"cancel.wav", 5.0, 16000.0, 1, NO);
+    VoiceBlockingPushFakeEngine *engine = [[VoiceBlockingPushFakeEngine alloc] init];
+    VoiceFileTranscriber *transcriber = [self transcriberWithEngine:engine modelManager:[self modelManagerWithBundledModels]];
+
+    XCTestExpectation *done = [self expectationWithDescription:@"cancelled completion"];
+    __block NSUInteger completionCount = 0;
+    __block NSError *outError = nil;
+    __block BOOL onMain = NO;
+    [transcriber transcribeFileAtURL:url
+                            language:@"zh-Hans"
+                    sourcePreference:VoiceDownloadSourceMirror
+                            progress:nil
+                          completion:^(NSString *text, NSError *error) {
+                              completionCount++;
+                              outError = error;
+                              onMain = [NSThread isMainThread];
+                              [done fulfill];
+                          }];
+
+    long entered = dispatch_semaphore_wait(engine.pushEntered, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+    XCTAssertEqual(entered, 0, @"streaming must reach the first push");
+    [transcriber cancel];
+    dispatch_semaphore_signal(engine.pushGate);
+
+    [self waitForExpectationsWithTimeout:10.0 handler:nil];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+
+    XCTAssertEqual(completionCount, (NSUInteger)1, @"completion must fire exactly once");
+    XCTAssertTrue(onMain);
+    XCTAssertNotNil(outError);
+    XCTAssertEqualObjects(outError.domain, NSCocoaErrorDomain);
+    XCTAssertEqual(outError.code, NSUserCancelledError);
+    XCTAssertEqual(engine.cancelCount, (NSUInteger)1);
+    XCTAssertEqual(engine.lastCancelledToken, (NSUInteger)11);
+    XCTAssertEqualObjects(engine.cancelledTokens, (@[ @11 ]));
+    XCTAssertEqual(engine.finishCount, (NSUInteger)0);
+}
+
+- (void)testCancelDuringModelDownloadCancelsDownloadAndCompletesOnce {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"dl-cancel.wav", 0.5, 16000.0, 1, NO);
+    VoiceStubModelManager *manager = [self modelManagerWithBundledModels];
+    manager.deliverAsync = YES;
+    VoiceFakeEngine *engine = [[VoiceFakeEngine alloc] init];
+    VoiceFileTranscriber *transcriber = [self transcriberWithEngine:engine modelManager:manager];
+
+    XCTestExpectation *done = [self expectationWithDescription:@"download cancelled"];
+    __block NSUInteger completionCount = 0;
+    __block NSError *outError = nil;
+    [transcriber transcribeFileAtURL:url
+                            language:@"ja"
+                    sourcePreference:VoiceDownloadSourceMirror
+                            progress:nil
+                          completion:^(NSString *text, NSError *error) {
+                              completionCount++;
+                              outError = error;
+                              [done fulfill];
+                          }];
+    [transcriber cancel];
+    [self waitForExpectationsWithTimeout:10.0 handler:nil];
+    // Let the stub's queued model-manager completion arrive and verify it is dropped.
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+
+    XCTAssertEqual(completionCount, (NSUInteger)1);
+    XCTAssertEqual(manager.cancelCount, (NSUInteger)1);
+    XCTAssertNotNil(outError);
+    XCTAssertEqualObjects(outError.domain, NSCocoaErrorDomain);
+    XCTAssertEqual(outError.code, NSUserCancelledError);
+    XCTAssertEqual(engine.startCount, (NSUInteger)0);
+}
+
+- (void)testNewRequestSupersedesPreviousRequestWithSingleCompletions {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"super.wav", 1.0, 16000.0, 1, YES);
+    VoiceStubModelManager *manager = [self modelManagerWithBundledModels];
+    manager.deliverAsync = YES;
+    VoiceFakeEngine *engine = [[VoiceFakeEngine alloc] init];
+    engine.pushEventScript = @[ @[ [self eventWithText:@"second"] ] ];
+    VoiceFileTranscriber *transcriber = [self transcriberWithEngine:engine modelManager:manager];
+
+    XCTestExpectation *firstDone = [self expectationWithDescription:@"first completed"];
+    XCTestExpectation *secondDone = [self expectationWithDescription:@"second completed"];
+    __block NSUInteger firstCount = 0;
+    __block NSUInteger secondCount = 0;
+    __block NSError *firstError = nil;
+    __block NSString *secondText = nil;
+    __block NSError *secondError = nil;
 
     [transcriber transcribeFileAtURL:url
                             language:@"zh-Hans"
                     sourcePreference:VoiceDownloadSourceMirror
                             progress:nil
                           completion:^(NSString *text, NSError *error) {
-                              XCTAssertNotNil(error);
-                              XCTAssertTrue([error.localizedDescription containsString:@"cancel"] ||
-                                                [error.localizedDescription containsString:@"Cancel"],
-                                            @"%@", error);
+                              firstCount++;
+                              firstError = error;
+                              [firstDone fulfill];
                           }];
-    [transcriber cancel];
+    [transcriber transcribeFileAtURL:url
+                            language:@"zh-Hans"
+                    sourcePreference:VoiceDownloadSourceMirror
+                            progress:nil
+                          completion:^(NSString *text, NSError *error) {
+                              secondCount++;
+                              secondText = text;
+                              secondError = error;
+                              [secondDone fulfill];
+                          }];
+
+    [self waitForExpectationsWithTimeout:20.0 handler:nil];
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];
+    XCTAssertEqual(firstCount, (NSUInteger)1);
+    XCTAssertEqual(secondCount, (NSUInteger)1);
+    XCTAssertEqualObjects(firstError.domain, NSCocoaErrorDomain);
+    XCTAssertEqual(firstError.code, NSUserCancelledError);
+    XCTAssertNil(secondError, @"%@", secondError);
+    XCTAssertEqualObjects(secondText, @"second");
 }
 
 - (void)testRecognizerStartFailureIsReported {

@@ -22,26 +22,6 @@ static VoiceHotkeyEventType VoiceEventTypeFromCGEvent(CGEventType type) {
     }
 }
 
-static NSUInteger VoiceModifiersFromCGFlags(CGEventFlags flags) {
-    NSUInteger modifiers = 0;
-    if (flags & kCGEventFlagMaskShift) {
-        modifiers |= NSEventModifierFlagShift;
-    }
-    if (flags & kCGEventFlagMaskControl) {
-        modifiers |= NSEventModifierFlagControl;
-    }
-    if (flags & kCGEventFlagMaskAlternate) {
-        modifiers |= NSEventModifierFlagOption;
-    }
-    if (flags & kCGEventFlagMaskCommand) {
-        modifiers |= NSEventModifierFlagCommand;
-    }
-    if (flags & kCGEventFlagMaskSecondaryFn) {
-        modifiers |= NSEventModifierFlagFunction;
-    }
-    return modifiers;
-}
-
 static VoiceHotkeyEventType VoiceEventTypeFromNSEvent(NSEventType type) {
     switch (type) {
     case NSEventTypeKeyDown:
@@ -81,6 +61,7 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
     void (^_handler)(const VoiceHotkeyEvent *);
     CFMachPortRef _tap; // CGEventTapCreate hands back the tap's mach port
     CFRunLoopSourceRef _tapSource;
+    CFRunLoopRef _tapRunLoop;
     void *_tapRefcon;
     NSMutableArray<id> *_nseventMonitors;
 }
@@ -109,52 +90,72 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
     CGEventMask mask = (1ULL << kCGEventKeyDown) | (1ULL << kCGEventKeyUp) | (1ULL << kCGEventFlagsChanged) |
                        (1ULL << kCGEventLeftMouseDown) | (1ULL << kCGEventRightMouseDown) | (1ULL << kCGEventOtherMouseDown);
 
-    _tapRefcon = (__bridge_retained void *)self;
+    _tapRunLoop = CFRunLoopGetMain();
+    CFRetain(_tapRunLoop);
+    // Unretained: self owns the mach port and run loop source and tears them down in stop/dealloc.
+    _tapRefcon = (__bridge void *)self;
     _tap =
         CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly, mask, VoiceHotkeyTapCallback, _tapRefcon);
     if (!_tap) {
-        CFRelease(_tapRefcon);
-        _tapRefcon = NULL;
+        CFRelease(_tapRunLoop);
+        _tapRunLoop = NULL;
         return NO;
     }
 
     _tapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, _tap, 0);
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), _tapSource, kCFRunLoopCommonModes);
+    CFRunLoopAddSource(_tapRunLoop, _tapSource, kCFRunLoopCommonModes);
     CGEventTapEnable(_tap, true);
     return YES;
 }
 
 - (void)dispatchCGEvent:(CGEventType)type event:(CGEventRef)event {
-    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-        CGEventTapEnable(_tap, true);
+    if (type == kCGEventTapDisabledByTimeout) {
+        if (_tap) {
+            CGEventTapEnable(_tap, true);
+        }
+        return;
+    }
+    if (type == kCGEventTapDisabledByUserInput) {
         return;
     }
     VoiceHotkeyEvent normalized = {
         .type = VoiceEventTypeFromCGEvent(type),
         .keyCode = (unsigned short)CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode),
-        .modifiers = VoiceModifiersFromCGFlags(CGEventGetFlags(event)),
-        .timestamp = CGEventGetTimestamp(event),
+        .modifiers = (NSUInteger)CGEventGetFlags(event),
+        .timestamp = CGEventGetTimestamp(event) / 1e9,
     };
-    if (normalized.type != VoiceHotkeyEventIgnored && _handler) {
-        _handler(&normalized);
+    if (normalized.type == VoiceHotkeyEventIgnored || !_handler) {
+        return;
+    }
+    void (^handler)(const VoiceHotkeyEvent *) = _handler;
+    if ([NSThread isMainThread]) {
+        handler(&normalized);
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(&normalized);
+        });
     }
 }
 
 - (void)stopEventTap {
     if (_tapSource) {
-        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), _tapSource, kCFRunLoopCommonModes);
+        if (_tapRunLoop) {
+            CFRunLoopRemoveSource(_tapRunLoop, _tapSource, kCFRunLoopCommonModes);
+        }
         CFRelease(_tapSource);
         _tapSource = NULL;
     }
     if (_tap) {
         CGEventTapEnable(_tap, false);
         CFMachPortInvalidate(_tap);
+        CFRelease(_tap);
         _tap = NULL;
     }
-    if (_tapRefcon) {
-        CFRelease(_tapRefcon);
-        _tapRefcon = NULL;
+    if (_tapRunLoop) {
+        CFRelease(_tapRunLoop);
+        _tapRunLoop = NULL;
     }
+    _tapRefcon = NULL;
 }
 
 #pragma mark - NSEvent monitors (no permission needed, best effort)
@@ -205,10 +206,13 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
 #pragma mark - Lifecycle
 
 - (BOOL)startWithError:(NSError **)error {
+    NSAssert([NSThread isMainThread], @"VoiceHotkeyMonitor start/stop must run on the main thread");
     [self stop];
     _eventTapActive = [self startEventTap];
     _accessibilityRequired = !_eventTapActive;
-    _nseventMonitorActive = [self startNSEventMonitors];
+    if (!_eventTapActive) {
+        _nseventMonitorActive = [self startNSEventMonitors];
+    }
     if (!_eventTapActive && !_nseventMonitorActive) {
         if (error) {
             *error = [NSError errorWithDomain:@"com.tinyasr.app.hotkey"
@@ -228,7 +232,7 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
 }
 
 - (void)dealloc {
-    [self stopEventTap];
+    [self stop];
 }
 
 @end

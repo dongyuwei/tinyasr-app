@@ -6,6 +6,7 @@ NS_ASSUME_NONNULL_BEGIN
 @protocol VoiceAudioCapturing <NSObject>
 
 - (BOOL)startWithPCMHandler:(void (^)(NSData *pcmFloat32, float rms))handler error:(NSError *_Nullable *_Nullable)error;
+// Production capture drains already-queued PCM callbacks synchronously before returning.
 - (void)stop;
 - (BOOL)isRunning;
 

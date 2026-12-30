@@ -31,10 +31,45 @@ RAW_SHA_EN="93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3"
 RAW_SHA_VAD="f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
 RAW_SHA_LID="fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc"
 
+ACTIVE_TMP=""
+trap 'if [ -n "${ACTIVE_TMP}" ]; then rm -f "${ACTIVE_TMP}"; fi' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 gunzip_matches_sha() {
     local gz="$1" expected="$2" actual
     actual="$(gzip -dc "${gz}" 2>/dev/null | shasum -a 256 | awk '{print $1}')" || return 1
     [ "${actual}" = "${expected}" ]
+}
+
+cache_gz_from_local() {
+    local src="$1" dst="$2" tmp
+    tmp="$(mktemp "${CACHE_DIR}/.copy.XXXXXX")" || return 1
+    ACTIVE_TMP="${tmp}"
+    if cp "${src}" "${tmp}"; then
+        chmod 0644 "${tmp}" 2>/dev/null || true
+        mv -f "${tmp}" "${dst}"
+        ACTIVE_TMP=""
+        return 0
+    fi
+    rm -f "${tmp}"
+    ACTIVE_TMP=""
+    return 1
+}
+
+unpack_verified_to_out() {
+    local gz="$1" out_path="$2" raw_sha="$3" tmp_out
+    tmp_out="$(mktemp "${OUT_DIR}/.unpack.XXXXXX")" || return 1
+    ACTIVE_TMP="${tmp_out}"
+    if gzip -dc "${gz}" > "${tmp_out}" 2>/dev/null \
+        && [ "$(shasum -a 256 "${tmp_out}" | awk '{print $1}')" = "${raw_sha}" ]; then
+        mv -f "${tmp_out}" "${out_path}"
+        ACTIVE_TMP=""
+        return 0
+    fi
+    rm -f "${tmp_out}"
+    ACTIVE_TMP=""
+    return 1
 }
 
 prepare_model() {
@@ -59,20 +94,21 @@ prepare_model() {
     fi
     if [ -n "${local_gz}" ]; then
         if gunzip_matches_sha "${local_gz}" "${raw_sha}"; then
-            cp "${local_gz}" "${cached_gz}"
-            gzip -dc "${cached_gz}" > "${out_path}"
-            echo "Unpacked ${out_name} from local ${local_gz}"
-            return 0
+            if cache_gz_from_local "${local_gz}" "${cached_gz}" && unpack_verified_to_out "${cached_gz}" "${out_path}" "${raw_sha}"; then
+                echo "Unpacked ${out_name} from local ${local_gz}"
+                return 0
+            fi
+        else
+            echo "WARNING: local ${local_gz} failed checksum; trying network" >&2
         fi
-        echo "WARNING: local ${local_gz} failed checksum; trying network" >&2
     fi
 
     if [ -f "${cached_gz}" ] && gunzip_matches_sha "${cached_gz}" "${raw_sha}"; then
-        gzip -dc "${cached_gz}" > "${out_path}"
-        echo "Unpacked ${out_name} from cache"
-        return 0
+        if unpack_verified_to_out "${cached_gz}" "${out_path}" "${raw_sha}"; then
+            echo "Unpacked ${out_name} from cache"
+            return 0
+        fi
     fi
-    rm -f "${cached_gz}"
 
     local urls=("${GH_RAW_BASE}/${gz_name}" "${HF_MIRROR_BASE}/${gz_name}")
     if [ "${ASR_MODEL_SOURCE:-github}" = "mirror" ]; then
@@ -81,17 +117,24 @@ prepare_model() {
 
     for url in "${urls[@]}"; do
         echo "Downloading ${url}"
+        local part_gz
+        part_gz="$(mktemp "${CACHE_DIR}/.${gz_name}.part.XXXXXX")" || continue
+        ACTIVE_TMP="${part_gz}"
         if curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
-            -o "${cached_gz}.part" "${url}"; then
-            mv "${cached_gz}.part" "${cached_gz}"
-            if gunzip_matches_sha "${cached_gz}" "${raw_sha}"; then
-                gzip -dc "${cached_gz}" > "${out_path}"
-                echo "Unpacked and verified ${out_name}"
-                return 0
+            --connect-timeout 15 --speed-time 30 --speed-limit 10240 \
+            -o "${part_gz}" "${url}"; then
+            if mv -f "${part_gz}" "${cached_gz}"; then
+                ACTIVE_TMP=""
+                if gunzip_matches_sha "${cached_gz}" "${raw_sha}" \
+                    && unpack_verified_to_out "${cached_gz}" "${out_path}" "${raw_sha}"; then
+                    echo "Unpacked and verified ${out_name}"
+                    return 0
+                fi
             fi
             echo "Checksum mismatch after decompressing from ${url}" >&2
         fi
-        rm -f "${cached_gz}" "${cached_gz}.part"
+        rm -f "${part_gz}"
+        ACTIVE_TMP=""
     done
 
     echo "ERROR: Failed to fetch verified ${gz_name}" >&2

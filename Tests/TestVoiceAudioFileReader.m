@@ -79,6 +79,7 @@
     NSError *error = nil;
     NSData *head = [VoiceAudioFileReader sampleDataForURL:url maxSeconds:1.0 error:&error];
     XCTAssertNotNil(head, @"%@", error);
+    XCTAssertLessThanOrEqual(head.length, (NSUInteger)(16000 * sizeof(float)), @"must never exceed maxSeconds");
     XCTAssertEqualWithAccuracy((double)head.length / sizeof(float) / 16000.0, 1.0, 0.05);
 
     NSData *whole = [VoiceAudioFileReader sampleDataForURL:url maxSeconds:0 error:&error];
@@ -131,13 +132,79 @@
     NSData *chunk = [reader readChunkWithError:&error];
     XCTAssertNotNil(chunk);
     [first appendData:chunk];
-    // Drain to the end.
-    while ([reader readChunkWithError:&error].length > 0) {
-    }
+    // Drain to the end (bounded so a regression cannot spin forever).
+    NSUInteger guard = 0;
+    NSData *tail = nil;
+    do {
+        tail = [reader readChunkWithError:&error];
+        XCTAssertNotNil(tail, @"%@", error);
+        guard++;
+    } while (tail.length > 0 && guard < 100);
+    XCTAssertEqual(tail.length, (NSUInteger)0, @"reader must reach EOF");
     XCTAssertTrue([reader seekToStartWithError:&error]);
     NSData *replayed = [reader readChunkWithError:&error];
     XCTAssertEqual(replayed.length, first.length);
     XCTAssertEqualObjects(replayed, first);
+}
+
+- (void)testSeekToStartOnConvertedStereo44kWAVReplaysFirstChunk {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"seek-44k.wav", 1.5, 44100.0, 2, NO);
+    XCTAssertNotNil(url);
+    VoiceAudioFileReader *reader = [[VoiceAudioFileReader alloc] initWithURL:url];
+    NSError *error = nil;
+    XCTAssertTrue([reader openWithError:&error], @"%@", error);
+
+    NSData *first = [reader readChunkWithError:&error];
+    XCTAssertNotNil(first);
+    XCTAssertGreaterThan(first.length, (NSUInteger)0);
+
+    // Rewind mid-stream on a converted file: the converter and EOF flags must reset cleanly.
+    XCTAssertTrue([reader seekToStartWithError:&error], @"%@", error);
+    NSData *afterSeek = [reader readChunkWithError:&error];
+    XCTAssertEqualObjects(afterSeek, first);
+
+    // Drain to EOF and rewind again to confirm the same tail behavior.
+    NSMutableData *all = [NSMutableData data];
+    [all appendData:afterSeek];
+    NSUInteger guard = 0;
+    NSData *chunk = nil;
+    do {
+        chunk = [reader readChunkWithError:&error];
+        XCTAssertNotNil(chunk, @"%@", error);
+        XCTAssertEqual(chunk.length % sizeof(float), (NSUInteger)0);
+        if (chunk.length > 0) {
+            [all appendData:chunk];
+        }
+        guard++;
+    } while (chunk.length > 0 && guard < 100);
+    XCTAssertEqual(chunk.length, (NSUInteger)0);
+    XCTAssertEqualWithAccuracy((double)(all.length / sizeof(float)) / 16000.0, 1.5, 0.05);
+
+    XCTAssertTrue([reader seekToStartWithError:&error]);
+    XCTAssertEqualObjects([reader readChunkWithError:&error], first);
+    [reader close];
+}
+
+- (void)testConvertedReaderOnlyReturnsEmptyDataAtEOF {
+    NSURL *url = VoiceTestWriteWAVURL(self.tempDir, @"48k-stereo.wav", 0.7, 48000.0, 2, NO);
+    XCTAssertNotNil(url);
+    NSError *error = nil;
+    VoiceAudioFileReader *reader = [[VoiceAudioFileReader alloc] initWithURL:url];
+    XCTAssertTrue([reader openWithError:&error]);
+
+    NSUInteger totalSamples = 0;
+    NSUInteger iterations = 0;
+    NSData *chunk = nil;
+    do {
+        chunk = [reader readChunkWithError:&error];
+        XCTAssertNotNil(chunk, @"%@", error);
+        totalSamples += chunk.length / sizeof(float);
+        iterations++;
+        XCTAssertLessThan(iterations, (NSUInteger)200);
+    } while (chunk.length > 0);
+    XCTAssertEqualWithAccuracy((double)totalSamples / 16000.0, 0.7, 0.02);
+    XCTAssertEqual([reader readChunkWithError:&error].length, (NSUInteger)0, @"EOF is sticky");
+    [reader close];
 }
 
 @end

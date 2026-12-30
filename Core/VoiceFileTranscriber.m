@@ -23,12 +23,30 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
     return [NSError errorWithDomain:kTranscribeErrorDomain code:code userInfo:@{NSLocalizedDescriptionKey : message}];
 }
 
+static NSError *VoiceTranscribeCancelledError(void) {
+    return [NSError errorWithDomain:NSCocoaErrorDomain
+                               code:NSUserCancelledError
+                           userInfo:@{NSLocalizedDescriptionKey : @"Transcription cancelled"}];
+}
+
+@interface VoiceFileTranscribeRequest : NSObject
+@property(nonatomic) uint_fast64_t requestID;
+@property(nonatomic, copy, nullable) void (^completion)(NSString *, NSError *);
+@property(nonatomic) BOOL finished;
+@property(nonatomic) BOOL cancelled;
+@property(nonatomic) NSUInteger sessionToken;
+@end
+
+@implementation VoiceFileTranscribeRequest
+@end
+
 @implementation VoiceFileTranscriber {
     NSUserDefaults *_preferences;
     VoiceModelManager *_modelManager;
     id<VoiceRecognizing> _engine;
     atomic_uint_fast64_t _activeRequestID;
     NSUInteger _nextRequestID;
+    VoiceFileTranscribeRequest *_activeRequest; // main thread only
 }
 
 - (instancetype)initWithPreferences:(NSUserDefaults *)preferences
@@ -50,11 +68,77 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
 }
 
 - (void)cancel {
-    atomic_store_explicit(&_activeRequestID, 0, memory_order_relaxed);
+    [_modelManager cancelDownload];
+    if ([NSThread isMainThread]) {
+        [self cancelActiveRequest];
+    } else {
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf cancelActiveRequest];
+        });
+    }
 }
 
-- (BOOL)isCancelledForRequest:(uint_fast64_t)requestID {
-    return requestID == 0 || atomic_load_explicit(&_activeRequestID, memory_order_relaxed) != requestID;
+- (void)cancelActiveRequest {
+    NSAssert([NSThread isMainThread], @"cancelActiveRequest must run on main");
+    VoiceFileTranscribeRequest *req = _activeRequest;
+    if (!req) {
+        return;
+    }
+    NSUInteger token = 0;
+    @synchronized(req) {
+        if (!req.finished) {
+            req.cancelled = YES;
+            token = req.sessionToken;
+        }
+    }
+    if (token != 0) {
+        [_engine cancelSessionForToken:token];
+    }
+    [self finishRequest:req transcript:nil error:VoiceTranscribeCancelledError()];
+}
+
+- (BOOL)isCancelledForRequest:(VoiceFileTranscribeRequest *)req {
+    @synchronized(req) {
+        if (req.cancelled) {
+            return YES;
+        }
+    }
+    return req.requestID == 0 || atomic_load_explicit(&_activeRequestID, memory_order_relaxed) != req.requestID;
+}
+
+- (BOOL)isFinishedForRequest:(VoiceFileTranscribeRequest *)req {
+    @synchronized(req) {
+        return req.finished;
+    }
+}
+
+// Runs completion at most once, always on the main thread.
+- (void)finishRequest:(VoiceFileTranscribeRequest *)req transcript:(NSString *)text error:(NSError *)error {
+    void (^completion)(NSString *, NSError *) = nil;
+    @synchronized(req) {
+        if (req.finished) {
+            return;
+        }
+        req.finished = YES;
+        completion = [req.completion copy];
+        req.completion = nil;
+    }
+    __weak typeof(self) weakSelf = self;
+    void (^run)(void) = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (strongSelf && strongSelf->_activeRequest == req) {
+            strongSelf->_activeRequest = nil;
+        }
+        if (completion) {
+            completion(text ?: @"", error);
+        }
+    };
+    if ([NSThread isMainThread]) {
+        run();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), run);
+    }
 }
 
 - (void)report:(nullable void (^)(double, NSString *))progress fraction:(double)fraction status:(NSString *)status {
@@ -74,22 +158,35 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                    progress:(void (^)(double, NSString *))progress
                  completion:(void (^)(NSString *, NSError *))completion {
     NSAssert([NSThread isMainThread], @"VoiceFileTranscriber must be started on the main thread");
+    [self cancelActiveRequest];
+
     uint_fast64_t requestID = ++_nextRequestID;
     atomic_store_explicit(&_activeRequestID, requestID, memory_order_relaxed);
+    VoiceFileTranscribeRequest *req = [[VoiceFileTranscribeRequest alloc] init];
+    req.requestID = requestID;
+    req.completion = completion;
+    _activeRequest = req;
 
     NSString *source = sourcePreference.length ? sourcePreference
                                                : ([_preferences stringForKey:VoiceDownloadSourcePreferenceKey] ?: VoiceDownloadSourceAuto);
     __weak typeof(self) weakSelf = self;
     void (^deliver)(NSString *, NSError *) = ^(NSString *text, NSError *error) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (strongSelf) {
-                [strongSelf->_engine cancelSession];
+        if (strongSelf) {
+            [strongSelf finishRequest:req transcript:text error:error];
+        } else {
+            @synchronized(req) {
+                if (req.finished) {
+                    return;
+                }
+                req.finished = YES;
             }
-            if (completion) {
-                completion(text ?: @"", error);
-            }
-        });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completion) {
+                    completion(text ?: @"", error);
+                }
+            });
+        }
     };
 
     if (!url || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) {
@@ -107,18 +204,19 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
     [self resolveLanguage:requested
                   fileURL:url
          sourcePreference:source
-                requestID:requestID
+                  request:req
                  progress:progress
                completion:^(NSString *resolved, NSError *error) {
                    __strong typeof(weakSelf) strongSelf = weakSelf;
-                   if (!strongSelf || [strongSelf isCancelledForRequest:requestID]) {
+                   if (!strongSelf || [strongSelf isCancelledForRequest:req]) {
+                       [strongSelf finishRequest:req transcript:nil error:VoiceTranscribeCancelledError()];
                        return;
                    }
-                   if (error) {
-                       deliver(nil, error);
+                   if (error || !resolved.length) {
+                       deliver(nil, error ?: VoiceTranscribeError(-4, @"Could not determine a recognition language"));
                        return;
                    }
-                   [strongSelf runSessionForLanguage:resolved fileURL:url requestID:requestID progress:progress finish:deliver];
+                   [strongSelf runSessionForLanguage:resolved fileURL:url request:req progress:progress finish:deliver];
                }];
 }
 
@@ -127,13 +225,13 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
 - (void)resolveLanguage:(NSString *)language
                 fileURL:(NSURL *)fileURL
        sourcePreference:(NSString *)sourcePreference
-              requestID:(uint_fast64_t)requestID
+                request:(VoiceFileTranscribeRequest *)req
                progress:(void (^)(double, NSString *))progress
              completion:(void (^)(NSString *, NSError *))completion {
     __weak typeof(self) weakSelf = self;
     void (^ensureModels)(NSString *) = ^(NSString *resolved) {
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || [strongSelf isCancelledForRequest:requestID]) {
+        if (!strongSelf || [strongSelf isCancelledForRequest:req] || [strongSelf isFinishedForRequest:req]) {
             return;
         }
         [strongSelf->_modelManager ensureModelsForLanguage:resolved
@@ -142,7 +240,10 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                 [strongSelf report:progress fraction:fraction * 0.08 status:status];
             }
             completion:^(BOOL success, NSError *error) {
-                completion(success ? resolved : nil, success ? nil : error);
+                if ([strongSelf isFinishedForRequest:req]) {
+                    return;
+                }
+                completion(success ? resolved : nil, success ? nil : (error ?: VoiceTranscribeError(-7, @"Model download failed")));
             }];
     };
 
@@ -152,38 +253,50 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
     }
 
     [self report:progress fraction:0.03 status:@"Detecting language…"];
-    NSData *head = [VoiceAudioFileReader sampleDataForURL:fileURL maxSeconds:kLIDHeadSeconds error:nil];
-    if (head.length == 0) {
-        completion(nil, VoiceTranscribeError(-3, @"Audio file is empty"));
-        return;
-    }
-
-    [self->_modelManager ensureModelFiles:@[ VoiceVADModelFileName, VoiceLIDModelFileName ]
-        label:@"language detector"
-        sourcePreference:sourcePreference
-        progress:^(double fraction, NSString *status) {
-            [weakSelf report:progress fraction:0.03 + fraction * 0.05 status:status];
-        }
-        completion:^(BOOL success, NSError *error) {
-            if (!success) {
-                completion(nil, error);
+    __weak typeof(self) weakHeadSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *readError = nil;
+        NSData *head = [VoiceAudioFileReader sampleDataForURL:fileURL maxSeconds:kLIDHeadSeconds error:&readError];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            __strong typeof(weakHeadSelf) strongSelf = weakHeadSelf;
+            if (!strongSelf || [strongSelf isCancelledForRequest:req] || [strongSelf isFinishedForRequest:req]) {
                 return;
             }
-            [weakSelf detectLanguageInHead:head requestID:requestID stageIndex:0 completion:completion];
-        }];
+            if (head.length == 0 || readError) {
+                completion(nil, head.length == 0 ? (readError ?: VoiceTranscribeError(-3, @"Audio file is empty")) : readError);
+                return;
+            }
+            [strongSelf->_modelManager ensureModelFiles:@[ VoiceVADModelFileName, VoiceLIDModelFileName ]
+                label:@"language detector"
+                sourcePreference:sourcePreference
+                progress:^(double fraction, NSString *status) {
+                    [weakSelf report:progress fraction:0.03 + fraction * 0.05 status:status];
+                }
+                completion:^(BOOL success, NSError *error) {
+                    if ([strongSelf isCancelledForRequest:req] || [strongSelf isFinishedForRequest:req]) {
+                        return;
+                    }
+                    if (!success) {
+                        completion(nil, error ?: VoiceTranscribeError(-5, @"Language detector download failed"));
+                        return;
+                    }
+                    [strongSelf detectLanguageInHead:head request:req stageIndex:0 completion:completion];
+                }];
+        });
+    });
 }
 
 // Walks the confidence windows until one is accepted; each step re-runs tinylid on a longer head.
 - (void)detectLanguageInHead:(NSData *)head
-                   requestID:(uint_fast64_t)requestID
+                     request:(VoiceFileTranscribeRequest *)req
                   stageIndex:(NSUInteger)stageIndex
                   completion:(void (^)(NSString *, NSError *))completion {
-    if ([self isCancelledForRequest:requestID]) {
+    if ([self isCancelledForRequest:req] || [self isFinishedForRequest:req]) {
         return;
     }
     NSArray<NSArray<NSNumber *> *> *stages = VoiceFileLIDStages();
     NSArray<NSNumber *> *stage = stages[MIN(stageIndex, stages.count - 1)];
-    BOOL lastStage = (stageIndex >= stages.count - 1);
+    NSUInteger maxStageFloats = (NSUInteger)(stages.lastObject[0].doubleValue * 16000.0);
 
     NSString *lidPath = [_modelManager installedPathForModelFile:VoiceLIDModelFileName];
     NSString *vadPath = [_modelManager installedPathForModelFile:VoiceVADModelFileName];
@@ -194,10 +307,7 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
 
     NSUInteger headFloats = head.length / sizeof(float);
     NSUInteger windowFloats = MIN(headFloats, (NSUInteger)(stage[0].doubleValue * 16000.0));
-    // A head shorter than the window cannot be waited on: jump to the final stage.
-    if (windowFloats < headFloats && windowFloats < (NSUInteger)(stages.lastObject[0].doubleValue * 16000.0)) {
-        lastStage = YES;
-    }
+    BOOL lastStage = (stageIndex >= stages.count - 1) || (windowFloats >= headFloats) || (windowFloats >= maxStageFloats);
     if (windowFloats == 0) {
         completion(nil, VoiceTranscribeError(-3, @"Audio file is empty"));
         return;
@@ -212,7 +322,7 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                                            sanitizedAutoCandidateCodesFromCSV:[_preferences stringForKey:VoiceAutoCandidatesPreferenceKey]]
                             completion:^(NSString *lang, float prob, int32_t status) {
                                 __strong typeof(weakSelf) strongSelf = weakSelf;
-                                if (!strongSelf || [strongSelf isCancelledForRequest:requestID]) {
+                                if (!strongSelf || [strongSelf isCancelledForRequest:req] || [strongSelf isFinishedForRequest:req]) {
                                     return;
                                 }
                                 if (status < 0) {
@@ -228,7 +338,7 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                                     completion(nil, VoiceTranscribeError(-6, @"No speech detected in this audio file"));
                                     return;
                                 }
-                                [strongSelf detectLanguageInHead:head requestID:requestID stageIndex:stageIndex + 1 completion:completion];
+                                [strongSelf detectLanguageInHead:head request:req stageIndex:stageIndex + 1 completion:completion];
                             }];
 }
 
@@ -236,9 +346,13 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
 
 - (void)runSessionForLanguage:(NSString *)language
                       fileURL:(NSURL *)fileURL
-                    requestID:(uint_fast64_t)requestID
+                      request:(VoiceFileTranscribeRequest *)req
                      progress:(void (^)(double, NSString *))progress
                        finish:(void (^)(NSString *, NSError *))finish {
+    if ([self isCancelledForRequest:req] || [self isFinishedForRequest:req]) {
+        finish(nil, VoiceTranscribeCancelledError());
+        return;
+    }
     NSString *modelFile = VoiceModelFileNameForLanguage(language);
     NSString *asrPath = [_modelManager installedPathForModelFile:modelFile];
     NSString *vadPath = [_modelManager installedPathForModelFile:VoiceVADModelFileName];
@@ -255,11 +369,27 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                            completion:^(BOOL success, NSError *error, NSUInteger sessionToken) {
                                __strong typeof(weakSelf) strongSelf = weakSelf;
                                if (!strongSelf) {
+                                   if (sessionToken != 0) {
+                                       finish(nil, VoiceTranscribeCancelledError());
+                                   }
                                    return;
                                }
-                               if (!success || sessionToken == 0 || [strongSelf isCancelledForRequest:requestID]) {
-                                   [strongSelf->_engine cancelSession];
+                               @synchronized(req) {
+                                   if (sessionToken != 0 && !req.sessionToken) {
+                                       req.sessionToken = sessionToken;
+                                   }
+                               }
+                               if (!success || sessionToken == 0) {
+                                   if (sessionToken != 0) {
+                                       [strongSelf->_engine cancelSessionForToken:sessionToken];
+                                   }
                                    finish(nil, error ?: VoiceTranscribeError(-8, @"Speech recognizer failed to start"));
+                                   return;
+                               }
+                               if ([strongSelf isCancelledForRequest:req] || [strongSelf isFinishedForRequest:req]) {
+                                   // Request was cancelled while startSession was in flight: cancel only its own token.
+                                   [strongSelf->_engine cancelSessionForToken:sessionToken];
+                                   finish(nil, VoiceTranscribeCancelledError());
                                    return;
                                }
 
@@ -279,20 +409,19 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
                                    }
                                };
 
-                               VoiceAudioFileReader *reader = [[VoiceAudioFileReader alloc] initWithURL:fileURL];
-                               NSError *openError = nil;
-                               if (![reader openWithError:&openError]) {
-                                   [strongSelf->_engine cancelSession];
-                                   finish(nil, openError);
-                                   return;
-                               }
-
                                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                                   VoiceAudioFileReader *reader = [[VoiceAudioFileReader alloc] initWithURL:fileURL];
+                                   NSError *openError = nil;
+                                   if (![reader openWithError:&openError]) {
+                                       [strongSelf->_engine cancelSessionForToken:sessionToken];
+                                       finish(nil, openError ?: VoiceTranscribeError(-10, @"Cannot decode this audio file"));
+                                       return;
+                                   }
                                    [strongSelf streamReader:reader
                                                sessionToken:sessionToken
                                                    progress:progress
                                                    language:language
-                                                  requestID:requestID
+                                                    request:req
                                                  transcript:transcript
                                                      finish:finish];
                                });
@@ -304,7 +433,7 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
         sessionToken:(NSUInteger)sessionToken
             progress:(void (^)(double, NSString *))progress
             language:(NSString *)language
-           requestID:(uint_fast64_t)requestID
+             request:(VoiceFileTranscribeRequest *)req
           transcript:(VoiceTranscript *)transcript
               finish:(void (^)(NSString *, NSError *))finish {
     NSTimeInterval totalDuration = MAX(0.001, reader.duration);
@@ -314,7 +443,7 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
     BOOL reachedEnd = NO;
 
     while (YES) {
-        if ([self isCancelledForRequest:requestID]) {
+        if ([self isCancelledForRequest:req] || [self isFinishedForRequest:req]) {
             cancelled = YES;
             break;
         }
@@ -333,19 +462,24 @@ static NSError *VoiceTranscribeError(NSInteger code, NSString *message) {
     }
     [reader close];
 
-    if (cancelled) {
-        [_engine cancelSession];
-        finish(nil, VoiceTranscribeError(-9, @"Transcription cancelled"));
+    if (cancelled || [self isCancelledForRequest:req]) {
+        [_engine cancelSessionForToken:sessionToken];
+        finish(nil, VoiceTranscribeCancelledError());
         return;
     }
     if (!reachedEnd) {
-        [_engine cancelSession];
+        [_engine cancelSessionForToken:sessionToken];
         finish(nil, readError ?: VoiceTranscribeError(-10, @"Cannot decode this audio file"));
         return;
     }
 
     [_engine finishSessionForToken:sessionToken
                         completion:^{
+                            if ([self isCancelledForRequest:req]) {
+                                [self->_engine cancelSessionForToken:sessionToken];
+                                finish(nil, VoiceTranscribeCancelledError());
+                                return;
+                            }
                             finish(transcript.text, nil);
                         }];
 }

@@ -28,6 +28,10 @@ VoiceTextOutputMode VoiceTextOutputModeFromPreferences(NSUserDefaults *preferenc
 @interface VoiceTypedOutput : NSObject <VoiceTextOutputWriting>
 // Injectable: when set, each chunk is handed to this block instead of posting CGEvents.
 @property(nonatomic, copy, nullable) void (^eventPoster)(NSString *chunk);
+
+// Async variant for the app UI: posts real CGEvents paced on a background serial queue and calls
+// completion on the main queue. With eventPoster set it emits synchronously and still calls back on main.
+- (void)emitString:(NSString *)string completion:(nullable void (^)(BOOL emitted))completion;
 @end
 
 NS_ASSUME_NONNULL_END

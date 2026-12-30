@@ -16,19 +16,24 @@ schemes) and re-run `python3 scripts/gen-xcodeproj.py` instead of hand-editing `
 `.xcscheme` files. The generator is deterministic; adding a source file only changes that file's IDs.
 
 Key entry points:
-- `bash build.sh` — Release build of both products; app and CLI are copied to
-  `/tmp/tinyasr-app/build/release/`. Signs ad-hoc (`-`) by default; pass
+- `bash build.sh` — Release build of both products targeting macOS 14.0
+  (`MACOSX_DEPLOYMENT_TARGET`); app and CLI are published to `/tmp/tinyasr-app/build/release/`.
+  Uses `/tmp/tinyasr-app-release.lock` and a temp DerivedData (cleaned on exit), then swaps staged
+  outputs into place without deleting `/tmp/tinyasr-app`. Signs ad-hoc (`-`) by default; pass
   `CODE_SIGN_IDENTITY="Name"` with a stable local codesigning identity so macOS Accessibility grants
   survive rebuilds. Requires Rust/cargo (via rustup) on the FIRST tinyasr build only;
   `scripts/get-tinyasr.sh` caches a universal `libtinyasr.a` in `tinyasr/dist/` keyed by a stamp
   (pinned commit + script SHA + rustc version + `scripts/tinyasr-Cargo.lock` SHA, built with
-  `--locked`) and skips Rust compilation on later calls.
+  `--locked`) and skips Rust compilation (and the Rust toolchain requirement) on cache hits.
 - `sh unit-tests.sh` — headless XCTest suite (no microphone, no real clipboard, no network). Fetches
   the pinned tinyasr static library plus the `zh`, `en` and `lid` models
-  (`scripts/fetch-asr-models.sh zh en lid`) into gitignored `tinyasr/`.
+  (`scripts/fetch-asr-models.sh zh en lid`) into gitignored `tinyasr/`, using a temp DerivedData
+  cleaned on exit.
 - `bash scripts/fetch-asr-models.sh [zh|en|vad|lid|all]` — unpacks and verifies models into
   `tinyasr/models-unpacked`; the app build phase copies `zh.tzf`, `en-es-it-pt.tzf` and
-  `silero_vad.onnx` into `Contents/Resources/asr`.
+  `silero_vad.onnx` into `Contents/Resources/asr`. The standalone CLI binary bundles no models: it
+  downloads on demand into `~/Library/Application Support/TinyAsrApp/models` (`VoiceModelDirectory()`,
+  also used by `VoiceModelManager -init`), shared with the app.
 - `sh scripts/install.sh` — copies the app to `~/Applications` and the CLI to `/usr/local/bin`
   (prints the `sudo` command when that directory is not writable).
 - `python3 scripts/gen-xcodeproj.py` — regenerates the Xcode project and its three shared schemes.
@@ -46,7 +51,8 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
 - Always give foreground commands an explicit bound: `timeout 30 <cmd>`, `timeout 120 bash build.sh`.
 - Keep any `sleep` inside a tool call at 15 s or less; poll instead of waiting.
 - A CLI/GUI helper that waits for async work must have its own deadline; never rely on a bare
-  `NSRunLoop`/semaphore wait that can spin forever (see the CLI note below).
+  `NSRunLoop`/semaphore wait that can spin forever. The `tinyasr` CLI enforces `--timeout <seconds>`
+  (default 900) via a concurrent-queue watchdog that `_exit(1)`s if the main thread or native engine stalls.
 
 ## Architecture
 
@@ -70,9 +76,12 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
 
 - Hotkey: a **solo tap of Right Shift** (keyCode 60) within 0.6 s on release, via
   `VoiceHotkeyHandleEvent` in `Core/VoiceHotkey.h`. Combinations never trigger: any other key
-  down/up, any mouse button down, or another modifier (Cmd/Option/Control/Function) held or pressed in
-  between cancels the tap; mouse moves and scroll events are ignored so they cannot break it. Esc
-  cancels an active session. Keep this logic pure (no NSEvent objects) so it stays unit-testable.
+  down/up, any mouse button down, or another modifier (Cmd/Option/Control/Function or Left Shift)
+  held or pressed in between cancels the tap; mouse moves and scroll events are ignored so they cannot
+  break it. Esc cancels an active session. Timestamps passed to `VoiceHotkeyHandleEvent` must be in
+  seconds (CGEvent nanosecond timestamps are divided by 1e9 in `VoiceHotkeyMonitor`), and only one event
+  source (CGEvent tap, or NSEvent monitors as fallback) feeds the state machine. Keep this logic pure
+  (no NSEvent objects) so it stays unit-testable.
 - Only ONE ASR model is in RAM at a time; `TinyAsrEngine` frees the previous model when a session
   finishes or is cancelled and also on system memory pressure.
 - At most one engine instance is shared between dictation and file transcription so the two never hold
@@ -93,7 +102,9 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
 
 - Tests must stay headless: never raise a microphone permission prompt, never write the real
   pasteboard, never hit the network. Inject fakes from `Tests/VoiceTestSupport.h`
-  (`VoiceFakeEngine`, `VoiceFakeCapture`, `VoiceFakeClipboard`, `VoiceStubModelManager`).
+  (`VoiceFakeEngine`, `VoiceFakeCapture`, `VoiceFakeTextOutput`, `VoiceStubModelManager`). Always inject
+  `sessionController` / `hudPanel` / `fallbackTextOutput` / `openSettingsURL` in AppDelegate tests so
+  tests never create real capture, order panels, write the pasteboard, or open System Settings.
 - Tests that need the real recognizer use the models unpacked by `scripts/fetch-asr-models.sh` and must
   skip cleanly with a descriptive failure message when a model file is missing.
 - `TestVoiceModelManager` asserts that the hashes in `scripts/fetch-asr-models.sh` match

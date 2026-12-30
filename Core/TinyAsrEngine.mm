@@ -145,13 +145,20 @@ static NSError *TinyAsrError(NSString *reason) {
                          asrPath:(NSString *)asrPath
                          vadPath:(NSString *)vadPath
                       completion:(void (^)(BOOL success, NSError *_Nullable error, NSUInteger sessionToken))completion {
-    atomic_fetch_add_explicit(&_cancelGeneration, 1, memory_order_relaxed);
     dispatch_async(_queue, ^{
-        if (self->_session) {
-            tinyasr_session_free(self->_session);
-            self->_session = NULL;
+        if (self->_session != NULL) {
+            NSError *busyError = [NSError errorWithDomain:@"com.tinyasr.app"
+                                                     code:-2
+                                                 userInfo:@{NSLocalizedDescriptionKey : @"session already active"}];
+            if (completion) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    completion(NO, busyError, 0);
+                });
+            }
+            return;
         }
-        self->_activeToken = 0;
+        atomic_fetch_add_explicit(&self->_cancelGeneration, 1, memory_order_relaxed);
+        __atomic_store_n(&self->_activeToken, 0, __ATOMIC_RELAXED);
         [self freeLidModelOnQueue];
 
         NSError *loadError = nil;
@@ -164,7 +171,9 @@ static NSError *TinyAsrError(NSString *reason) {
         }
         if (session) {
             self->_session = session;
-            self->_activeToken = token;
+            __atomic_store_n(&self->_activeToken, token, __ATOMIC_RELAXED);
+        } else {
+            [self freeASRModelOnQueue];
         }
         BOOL startedOK = (session != NULL);
         NSError *outError = startedOK ? nil : (loadError ?: TinyAsrError([NSString stringWithUTF8String:err]));
@@ -219,14 +228,14 @@ static NSError *TinyAsrError(NSString *reason) {
 - (void)finishSessionForToken:(NSUInteger)sessionToken completion:(void (^)(void))completion {
     dispatch_async(_queue, ^{
         NSArray<NSDictionary *> *events = @[];
-        if (self->_session && SessionTokenMatches(sessionToken, self->_activeToken)) {
+        if (self->_session && SessionTokenMatches(sessionToken, __atomic_load_n(&self->_activeToken, __ATOMIC_RELAXED))) {
             const char *json = tinyasr_session_finish(self->_session);
             events = ParsedEvents(json);
         }
-        if (self->_session && (sessionToken == 0 || self->_activeToken == sessionToken)) {
+        if (self->_session && (sessionToken == 0 || __atomic_load_n(&self->_activeToken, __ATOMIC_RELAXED) == sessionToken)) {
             tinyasr_session_free(self->_session);
             self->_session = NULL;
-            self->_activeToken = 0;
+            __atomic_store_n(&self->_activeToken, 0, __ATOMIC_RELAXED);
         }
         if (!self->_session) {
             [self freeASRModelOnQueue];
@@ -246,10 +255,20 @@ static NSError *TinyAsrError(NSString *reason) {
     });
 }
 
-- (void)cancelSession {
-    atomic_fetch_add_explicit(&_cancelGeneration, 1, memory_order_relaxed);
+- (void)cancelSessionForToken:(NSUInteger)sessionToken {
+    if (sessionToken == 0) {
+        return;
+    }
+    // Only a matching active token may bump the generation (aborts in-flight replay immediately);
+    // stale cancels must never abort pushes belonging to another token.
+    if (__atomic_load_n(&_activeToken, __ATOMIC_RELAXED) == sessionToken) {
+        atomic_fetch_add_explicit(&_cancelGeneration, 1, memory_order_relaxed);
+    }
     dispatch_async(_queue, ^{
-        self->_activeToken = 0;
+        if (sessionToken != __atomic_load_n(&self->_activeToken, __ATOMIC_RELAXED)) {
+            return;
+        }
+        __atomic_store_n(&self->_activeToken, 0, __ATOMIC_RELAXED);
         if (self->_session) {
             tinyasr_session_free(self->_session);
             self->_session = NULL;
@@ -284,12 +303,12 @@ static NSError *TinyAsrError(NSString *reason) {
             if (modelData.length > 0) {
                 self->_lidModel = tinylid_load((const uint8_t *)modelData.bytes, modelData.length);
             }
-            if (self->_lidModel) {
-                if (vadData.length > 0) {
-                    tinylid_set_vad(self->_lidModel, (const uint8_t *)vadData.bytes, vadData.length);
-                }
+            if (self->_lidModel && vadData.length > 0 &&
+                tinylid_set_vad(self->_lidModel, (const uint8_t *)vadData.bytes, vadData.length) == 0) {
                 tinylid_set_parallel_for(self->_lidModel, (tinylid_parallel_for)GCDParallelFor, NULL, PerfCores());
                 self->_lidModelPath = [lidPath copy];
+            } else {
+                [self freeLidModelOnQueue];
             }
         }
 
@@ -324,7 +343,7 @@ static NSError *TinyAsrError(NSString *reason) {
             out = ParsedEvents(tinyasr_session_finish(self->_session));
             tinyasr_session_free(self->_session);
             self->_session = NULL;
-            self->_activeToken = 0;
+            __atomic_store_n(&self->_activeToken, 0, __ATOMIC_RELAXED);
         }
         if (!self->_session) {
             [self freeASRModelOnQueue];

@@ -52,6 +52,9 @@ static CFTimeInterval VoiceMonotonicNow(void) {
         _microphoneAccessRequest = ^(void (^completion)(BOOL)) {
             [VoiceAudioCapture requestMicrophoneAccess:completion];
         };
+        _openSettingsURL = ^(NSURL *url) {
+            [[NSWorkspace sharedWorkspace] openURL:url];
+        };
 
         __weak typeof(self) weakSelf = self;
         if ([_audioCapture respondsToSelector:@selector(setOnConfigurationChange:)]) {
@@ -60,9 +63,10 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                 if (!strongSelf) {
                     return;
                 }
-                if (strongSelf->_state == VoiceSessionStateRecording) {
+                VoiceSessionState state = [strongSelf state];
+                if (state == VoiceSessionStateRecording) {
                     [strongSelf stopAndFinish];
-                } else if (strongSelf->_state == VoiceSessionStatePreparing) {
+                } else if (state == VoiceSessionStatePreparing) {
                     [strongSelf cancel];
                 }
             }];
@@ -72,15 +76,17 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 }
 
 - (VoiceSessionState)state {
-    return _state;
+    @synchronized(self) {
+        return _state;
+    }
 }
 
 - (BOOL)isActive {
-    return _state != VoiceSessionStateIdle;
+    return [self state] != VoiceSessionStateIdle;
 }
 
 - (BOOL)isRecording {
-    return _state == VoiceSessionStateRecording;
+    return [self state] == VoiceSessionStateRecording;
 }
 
 - (VoiceTranscript *)transcript {
@@ -107,60 +113,79 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 
 - (void)startWithLanguage:(NSString *)language {
     NSAssert([NSThread isMainThread], @"VoiceSessionController must be driven on the main thread");
-    if (_state != VoiceSessionStateIdle) {
-        return;
+    NSUInteger gen = 0;
+    @synchronized(self) {
+        if (_state != VoiceSessionStateIdle) {
+            return;
+        }
+        _state = VoiceSessionStatePreparing;
+        _generation++;
+        gen = _generation;
+        _asrToken = 0;
+        _language = VoiceCanonicalLanguage(language);
+        _autoModelRequestStarted = NO;
+        _autoDetectInFlight = NO;
+        _autoStageIndex = 0;
+        _detectBuffer = nil;
     }
-
-    _state = VoiceSessionStatePreparing;
-    _generation++;
-    NSUInteger gen = _generation;
-    // Re-installed per session: the engine instance can be shared with the file transcriber.
-    __weak typeof(self) sessionSelf = self;
-    _engine.onEvents = ^(NSArray<NSDictionary *> *events, NSUInteger token) {
-        [sessionSelf handleASREvents:events token:token];
-    };
-    _language = VoiceCanonicalLanguage(language);
+    // engine.onEvents is installed only when startSessionWithLanguage succeeds for this session,
+    // so a pending permission/download never clobbers a file transcription sharing the engine.
     [_transcript reset];
-    _autoModelRequestStarted = NO;
-    _autoDetectInFlight = NO;
-    _autoStageIndex = 0;
 
     [_soundFeedback warmUp];
     [self updateStatus:@"Preparing…" progress:nil];
 
     __weak typeof(self) weakSelf = self;
     _microphoneAccessRequest(^(BOOL granted) {
-        __strong typeof(weakSelf) self = weakSelf;
-        if (!self || self->_generation != gen || self->_state != VoiceSessionStatePreparing) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!strongSelf) {
             return;
+        }
+        @synchronized(strongSelf) {
+            if (strongSelf->_generation != gen || strongSelf->_state != VoiceSessionStatePreparing) {
+                return;
+            }
         }
         if (!granted) {
             NSURL *micSettings = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"];
-            [[NSWorkspace sharedWorkspace] openURL:micSettings];
-            [self failWithStatus:@"Microphone access denied — opening System Settings…"];
+            if (strongSelf.openSettingsURL) {
+                strongSelf.openSettingsURL(micSettings);
+            }
+            [strongSelf failWithStatus:@"Microphone access denied — opening System Settings…"];
             return;
         }
 
-        BOOL isAuto = [self->_language isEqualToString:VoiceAutoLanguage];
-        [self updateStatus:(isAuto ? @"Loading language detector…" : @"Loading model…") progress:nil];
-        [self->_modelManager ensureModelsForLanguage:self->_language
-            sourcePreference:[self sourcePreference]
+        NSString *language = strongSelf->_language;
+        BOOL isAuto = [language isEqualToString:VoiceAutoLanguage];
+        [strongSelf updateStatus:(isAuto ? @"Loading language detector…" : @"Loading model…") progress:nil];
+        [strongSelf->_modelManager ensureModelsForLanguage:language
+            sourcePreference:[strongSelf sourcePreference]
             progress:^(double fraction, NSString *status) {
                 __strong typeof(weakSelf) innerSelf = weakSelf;
-                if (innerSelf && innerSelf->_generation == gen && innerSelf->_state == VoiceSessionStatePreparing) {
-                    [innerSelf updateStatus:status progress:@(fraction)];
+                if (!innerSelf) {
+                    return;
+                }
+                @synchronized(innerSelf) {
+                    if (innerSelf->_generation == gen && innerSelf->_state == VoiceSessionStatePreparing) {
+                        [innerSelf updateStatus:status progress:@(fraction)];
+                    }
                 }
             }
             completion:^(BOOL success, NSError *error) {
                 __strong typeof(weakSelf) innerSelf = weakSelf;
-                if (!innerSelf || innerSelf->_generation != gen || innerSelf->_state != VoiceSessionStatePreparing) {
+                if (!innerSelf) {
                     return;
+                }
+                @synchronized(innerSelf) {
+                    if (innerSelf->_generation != gen || innerSelf->_state != VoiceSessionStatePreparing) {
+                        return;
+                    }
                 }
                 if (!success) {
                     if (![error.domain isEqualToString:NSCocoaErrorDomain] || error.code != NSUserCancelledError) {
                         [innerSelf failWithStatus:@"Model download failed — press Right Shift to retry"];
                     } else {
-                        [innerSelf resetToIdle];
+                        [innerSelf cancel];
                     }
                     return;
                 }
@@ -168,7 +193,7 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                 if (isAuto) {
                     [innerSelf startAutoDetectionWithGeneration:gen];
                 } else {
-                    [innerSelf startSessionForLanguage:innerSelf->_language generation:gen useBufferedCapture:NO];
+                    [innerSelf startSessionForLanguage:language generation:gen useBufferedCapture:NO];
                 }
             }];
     });
@@ -207,7 +232,7 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 
             dispatch_async(dispatch_get_main_queue(), ^{
                 __strong typeof(weakSelf) hudSelf = weakSelf;
-                if (hudSelf && hudSelf->_state == VoiceSessionStateRecording) {
+                if (hudSelf && [hudSelf isRecording]) {
                     CFTimeInterval now = VoiceMonotonicNow();
                     if (now - hudSelf->_lastLevelTime >= 0.06) {
                         hudSelf->_lastLevelTime = now;
@@ -250,32 +275,48 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                                if (!strongSelf) {
                                    return;
                                }
-                               if (strongSelf->_generation != gen || strongSelf->_state != VoiceSessionStatePreparing) {
-                                   if (strongSelf->_asrToken == 0) {
-                                       [strongSelf->_engine cancelSession];
+                               BOOL stillPreparing = NO;
+                               @synchronized(strongSelf) {
+                                   stillPreparing = (strongSelf->_generation == gen && strongSelf->_state == VoiceSessionStatePreparing);
+                               }
+                               if (!stillPreparing) {
+                                   if (sessionToken != 0) {
+                                       [strongSelf->_engine cancelSessionForToken:sessionToken];
                                    }
                                    return;
                                }
                                if (!success || sessionToken == 0) {
+                                   if (sessionToken != 0) {
+                                       [strongSelf->_engine cancelSessionForToken:sessionToken];
+                                   }
                                    [strongSelf failWithStatus:@"Speech recognizer failed to start"];
                                    return;
                                }
 
+                               strongSelf->_engine.onEvents = ^(NSArray<NSDictionary *> *events, NSUInteger token) {
+                                   __strong typeof(weakSelf) innerSelf = weakSelf;
+                                   if (!innerSelf || token != sessionToken) {
+                                       return;
+                                   }
+                                   [innerSelf handleASREvents:events token:token];
+                               };
+
                                strongSelf->_language = [language copy];
-                               strongSelf->_asrToken = sessionToken;
                                if (useBufferedCapture) {
                                    @synchronized(strongSelf) {
                                        NSData *bufferedToReplay = strongSelf->_detectBuffer;
                                        strongSelf->_detectBuffer = nil;
+                                       strongSelf->_asrToken = sessionToken;
+                                       strongSelf->_state = VoiceSessionStateRecording;
                                        if (bufferedToReplay.length > 0) {
                                            [strongSelf->_engine pushBufferedPCMData:bufferedToReplay sessionToken:sessionToken];
                                        }
-                                       strongSelf->_state = VoiceSessionStateRecording;
                                    }
                                    [strongSelf updateStatus:[strongSelf listeningStatus] progress:nil];
                                } else {
                                    @synchronized(strongSelf) {
                                        strongSelf->_detectBuffer = nil;
+                                       strongSelf->_asrToken = sessionToken;
                                        strongSelf->_state = VoiceSessionStateRecording;
                                    }
                                    if ([strongSelf startUnifiedAudioCapture]) {
@@ -288,11 +329,10 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 #pragma mark - Auto language detection (tinylid)
 
 - (void)startAutoDetectionWithGeneration:(NSUInteger)gen {
-    (void)gen;
     @synchronized(self) {
         _detectBuffer = [NSMutableData data];
+        _autoStageIndex = 0;
     }
-    _autoStageIndex = 0;
     [self updateStatus:@"Listening… (detecting language…)" progress:nil];
     if (![self startUnifiedAudioCapture]) {
         return;
@@ -304,10 +344,16 @@ static CFTimeInterval VoiceMonotonicNow(void) {
     __weak typeof(self) weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (strongSelf && strongSelf->_generation == gen && strongSelf->_state == VoiceSessionStatePreparing) {
+        if (strongSelf && [strongSelf isAutoDetectionPendingForGeneration:gen]) {
             [strongSelf runAutoLanguageCheckWithGeneration:gen];
         }
     });
+}
+
+- (BOOL)isAutoDetectionPendingForGeneration:(NSUInteger)gen {
+    @synchronized(self) {
+        return _generation == gen && _state == VoiceSessionStatePreparing;
+    }
 }
 
 // Staged confidence windows: tinylid_detect only reads the first 30 s it is handed, so always pass the
@@ -317,8 +363,10 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 }
 
 - (void)runAutoLanguageCheckWithGeneration:(NSUInteger)gen {
-    if (_state != VoiceSessionStatePreparing || _autoModelRequestStarted || _autoDetectInFlight) {
-        return;
+    @synchronized(self) {
+        if (_state != VoiceSessionStatePreparing || _autoModelRequestStarted || _autoDetectInFlight) {
+            return;
+        }
     }
     NSArray<NSArray<NSNumber *> *> *stages = [[self class] autoDetectionStages];
     NSArray<NSNumber *> *stage = stages[MIN(_autoStageIndex, stages.count - 1)];
@@ -343,7 +391,9 @@ static CFTimeInterval VoiceMonotonicNow(void) {
         return;
     }
 
-    _autoDetectInFlight = YES;
+    @synchronized(self) {
+        _autoDetectInFlight = YES;
+    }
     __weak typeof(self) weakSelf = self;
     [_engine detectLanguageWithSamples:(const float *)snapshot.bytes
                                  count:snapshot.length / sizeof(float)
@@ -356,10 +406,12 @@ static CFTimeInterval VoiceMonotonicNow(void) {
                                 if (!strongSelf) {
                                     return;
                                 }
-                                strongSelf->_autoDetectInFlight = NO;
-                                if (strongSelf->_generation != gen || strongSelf->_state != VoiceSessionStatePreparing ||
-                                    strongSelf->_autoModelRequestStarted) {
-                                    return;
+                                @synchronized(strongSelf) {
+                                    strongSelf->_autoDetectInFlight = NO;
+                                    if (strongSelf->_generation != gen || strongSelf->_state != VoiceSessionStatePreparing ||
+                                        strongSelf->_autoModelRequestStarted) {
+                                        return;
+                                    }
                                 }
                                 if (status < 0) {
                                     [strongSelf failWithStatus:@"Language detector failed to load"];
@@ -381,7 +433,9 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 }
 
 - (void)beginAutoSessionForDetectedLanguage:(NSString *)detectedLang probability:(float)prob generation:(NSUInteger)gen {
-    _autoModelRequestStarted = YES;
+    @synchronized(self) {
+        _autoModelRequestStarted = YES;
+    }
     _language = VoiceCanonicalLanguage(detectedLang);
     NSString *name = [VoiceLanguageCatalog displayNameForLanguageCode:_language];
     NSString *modelFile = [VoiceLanguageCatalog modelFileForLanguageCode:_language];
@@ -393,18 +447,30 @@ static CFTimeInterval VoiceMonotonicNow(void) {
         sourcePreference:[self sourcePreference]
         progress:^(double fraction, NSString *status) {
             __strong typeof(weakSelf) innerSelf = weakSelf;
-            if (innerSelf && innerSelf->_generation == gen && innerSelf->_state == VoiceSessionStatePreparing) {
-                [innerSelf updateStatus:status progress:@(fraction)];
+            if (!innerSelf) {
+                return;
+            }
+            @synchronized(innerSelf) {
+                if (innerSelf->_generation == gen && innerSelf->_state == VoiceSessionStatePreparing) {
+                    [innerSelf updateStatus:status progress:@(fraction)];
+                }
             }
         }
         completion:^(BOOL success, NSError *error) {
             __strong typeof(weakSelf) innerSelf = weakSelf;
-            if (!innerSelf || innerSelf->_generation != gen || innerSelf->_state != VoiceSessionStatePreparing) {
+            if (!innerSelf) {
                 return;
+            }
+            @synchronized(innerSelf) {
+                if (innerSelf->_generation != gen || innerSelf->_state != VoiceSessionStatePreparing) {
+                    return;
+                }
             }
             if (!success) {
                 if (![error.domain isEqualToString:NSCocoaErrorDomain] || error.code != NSUserCancelledError) {
                     [innerSelf failWithStatus:@"Model download failed — press Right Shift to retry"];
+                } else {
+                    [innerSelf cancel];
                 }
                 return;
             }
@@ -415,69 +481,130 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 #pragma mark - Stop / cancel / lifecycle
 
 - (void)stopAndFinish {
-    if (_state == VoiceSessionStatePreparing) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self stopAndFinish];
+        });
+        return;
+    }
+    BOOL isPreparing = NO;
+    @synchronized(self) {
+        isPreparing = (_state == VoiceSessionStatePreparing);
+        if (!isPreparing && _state != VoiceSessionStateRecording) {
+            return;
+        }
+    }
+    if (isPreparing) {
         [self cancel];
         return;
     }
-    if (_state != VoiceSessionStateRecording) {
-        return;
-    }
-    _state = VoiceSessionStateFinishing;
+
+    // Keep Recording state during stop so capture drains its queued PCM callbacks into the engine
+    // before Finishing gates the handler; engine's serial queue then processes PCM before finish.
     [_audioCapture stop];
-    // The microphone stops first so the stop chime is never recorded into the session.
+
+    NSUInteger token = 0;
+    NSUInteger gen = 0;
+    @synchronized(self) {
+        if (_state != VoiceSessionStateRecording) {
+            return;
+        }
+        _state = VoiceSessionStateFinishing;
+        token = _asrToken;
+        gen = _generation;
+    }
     [_soundFeedback playStop];
     [self updateStatus:@"Finishing…" progress:nil];
 
-    NSUInteger token = _asrToken;
-    NSUInteger gen = _generation;
     __weak typeof(self) weakSelf = self;
     [_engine finishSessionForToken:token
                         completion:^{
                             __strong typeof(weakSelf) strongSelf = weakSelf;
-                            if (strongSelf && strongSelf->_generation == gen && strongSelf->_state == VoiceSessionStateFinishing) {
+                            if (!strongSelf) {
+                                return;
+                            }
+                            BOOL shouldFinish = NO;
+                            @synchronized(strongSelf) {
+                                shouldFinish = (strongSelf->_generation == gen && strongSelf->_state == VoiceSessionStateFinishing);
+                            }
+                            if (shouldFinish) {
                                 [strongSelf finishWithTranscript:strongSelf->_transcript.text];
                             }
                         }];
 }
 
 - (void)cancel {
-    _generation++;
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self cancel];
+        });
+        return;
+    }
+    NSUInteger token = 0;
+    BOOL wasActive = NO;
+    @synchronized(self) {
+        wasActive = (_state != VoiceSessionStateIdle);
+        token = _asrToken;
+        _generation++;
+        _state = VoiceSessionStateIdle;
+        _asrToken = 0;
+        _autoModelRequestStarted = NO;
+        _autoDetectInFlight = NO;
+        _autoStageIndex = 0;
+        _detectBuffer = nil;
+    }
     [_modelManager cancelDownload];
     [_audioCapture stop];
-    [_engine cancelSession];
+    if (token != 0) {
+        [_engine cancelSessionForToken:token];
+    }
     [self resetToIdle];
+    if (wasActive && [_delegate respondsToSelector:@selector(voiceSessionDidCancel:)]) {
+        [_delegate voiceSessionDidCancel:self];
+    }
 }
 
 - (void)resetToIdle {
-    _state = VoiceSessionStateIdle;
-    _asrToken = 0;
     @synchronized(self) {
+        _state = VoiceSessionStateIdle;
+        _asrToken = 0;
         _detectBuffer = nil;
+        _autoModelRequestStarted = NO;
+        _autoDetectInFlight = NO;
+        _autoStageIndex = 0;
     }
     [_transcript reset];
 }
 
 - (void)finishWithTranscript:(NSString *)transcript {
-    _state = VoiceSessionStateIdle;
-    _asrToken = 0;
-    @synchronized(self) {
-        _detectBuffer = nil;
-    }
+    [self resetToIdle];
     if ([_delegate respondsToSelector:@selector(voiceSessionDidFinish:transcript:)]) {
         [_delegate voiceSessionDidFinish:self transcript:transcript ?: @""];
     }
-    [self resetToIdle];
 }
 
 - (void)failWithStatus:(NSString *)status {
-    _generation++; // drop every in-flight callback for this attempt
-    _state = VoiceSessionStateIdle;
-    _asrToken = 0;
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self failWithStatus:status];
+        });
+        return;
+    }
+    NSUInteger token = 0;
     @synchronized(self) {
+        _generation++; // drop every in-flight callback for this attempt
+        token = _asrToken;
+        _state = VoiceSessionStateIdle;
+        _asrToken = 0;
         _detectBuffer = nil;
+        _autoModelRequestStarted = NO;
+        _autoDetectInFlight = NO;
+        _autoStageIndex = 0;
     }
     [_audioCapture stop];
-    [_engine cancelSession];
+    if (token != 0) {
+        [_engine cancelSessionForToken:token];
+    }
     [_soundFeedback playError];
     if ([_delegate respondsToSelector:@selector(voiceSessionDidFail:status:)]) {
         [_delegate voiceSessionDidFail:self status:status];
@@ -487,8 +614,10 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 #pragma mark - ASR events
 
 - (void)handleASREvents:(NSArray<NSDictionary *> *)events token:(NSUInteger)token {
-    if (_state == VoiceSessionStateIdle || token != _asrToken || token == 0) {
-        return;
+    @synchronized(self) {
+        if (_state == VoiceSessionStateIdle || token != _asrToken || token == 0) {
+            return;
+        }
     }
 
     BOOL textChanged = NO;
@@ -514,7 +643,7 @@ static CFTimeInterval VoiceMonotonicNow(void) {
     }
 
     if (textChanged) {
-        NSString *status = (_state == VoiceSessionStateFinishing) ? @"Finishing…" : [self listeningStatus];
+        NSString *status = ([self state] == VoiceSessionStateFinishing) ? @"Finishing…" : [self listeningStatus];
         [self updateStatus:status progress:nil];
         if ([_delegate respondsToSelector:@selector(voiceSession:didUpdateTranscript:)]) {
             [_delegate voiceSession:self didUpdateTranscript:_transcript];
@@ -530,7 +659,9 @@ static CFTimeInterval VoiceMonotonicNow(void) {
 
 - (void)dealloc {
     [_audioCapture stop];
-    [_engine cancelSession];
+    if (_asrToken != 0) {
+        [_engine cancelSessionForToken:_asrToken];
+    }
 }
 
 @end

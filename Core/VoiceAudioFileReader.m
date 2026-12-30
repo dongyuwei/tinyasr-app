@@ -35,9 +35,8 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
     AVAudioFormat *_targetFormat;
     AVAudioConverter *_converter;
     BOOL _reachedEnd;
-    // Up-sampling sources (< 16 kHz) are converted in a single pass: AVAudioConverter under-produces
-    // on partial chunks when it has to invent samples, which silently truncated such files.
-    BOOL _convertsInOneShot;
+    BOOL _sourceEOF;
+    BOOL _converterDrained;
 }
 
 - (instancetype)initWithURL:(NSURL *)url {
@@ -102,6 +101,8 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
     _targetFormat = target;
     _sourceFormat = source;
     _reachedEnd = NO;
+    _sourceEOF = NO;
+    _converterDrained = NO;
     _sourceFrameCount = file.length;
     double rate = file.fileFormat.sampleRate;
     _duration = (rate > 0) ? (double)file.length / rate : 0;
@@ -118,50 +119,8 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
             }
             return NO;
         }
-        _convertsInOneShot = (source.sampleRate < kTargetSampleRate);
     }
     return YES;
-}
-
-// Reads every remaining source frame and converts them in one AVAudioConverter pass.
-- (NSData *)readAllAndConvertWithError:(NSError **)error {
-    NSUInteger remaining = (_sourceFrameCount > 0) ? (NSUInteger)MAX(0, (long long)_sourceFrameCount - (long long)_file.framePosition)
-                                                   : (NSUInteger)kReadFrames * 64;
-    AVAudioFrameCount capacity = (AVAudioFrameCount)MIN((AVAudioFrameCount)remaining, kReadFrames * 512);
-    AVAudioPCMBuffer *input = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_sourceFormat frameCapacity:MAX((AVAudioFrameCount)1, capacity)];
-    NSError *readError = nil;
-    if (![_file readIntoBuffer:input error:&readError] || input.frameLength == 0) {
-        _reachedEnd = YES;
-        return [NSData data];
-    }
-
-    double ratio = _targetFormat.sampleRate / _sourceFormat.sampleRate;
-    AVAudioFrameCount outCapacity = (AVAudioFrameCount)ceil((double)input.frameLength * ratio) + 8192;
-    AVAudioPCMBuffer *output = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_targetFormat frameCapacity:outCapacity];
-    __block BOOL consumed = NO;
-    NSError *convertError = nil;
-    [_converter convertToBuffer:output
-                          error:&convertError
-             withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount inNum, AVAudioConverterInputStatus *status) {
-                 if (consumed) {
-                     *status = AVAudioConverterInputStatus_NoDataNow;
-                     return nil;
-                 }
-                 consumed = YES;
-                 *status = AVAudioConverterInputStatus_HaveData;
-                 return input;
-             }];
-    if (convertError) {
-        if (error) {
-            *error = convertError;
-        }
-        return nil;
-    }
-    _reachedEnd = YES; // the whole file was consumed by this pass
-    if (output.frameLength == 0) {
-        return [NSData data];
-    }
-    return [NSData dataWithBytes:output.floatChannelData[0] length:output.frameLength * sizeof(float)];
 }
 
 - (NSData *)readChunkWithError:(NSError **)error {
@@ -175,60 +134,85 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
         return [NSData data];
     }
 
-    if (_convertsInOneShot) {
-        return [self readAllAndConvertWithError:error];
-    }
-
-    AVAudioPCMBuffer *input = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_sourceFormat frameCapacity:kReadFrames];
-    NSError *readError = nil;
-    BOOL readOK = [_file readIntoBuffer:input error:&readError];
-    // Some containers report an error together with zero frames at end of file: that is a clean stop.
-    if (!readOK && input.frameLength == 0) {
-        _reachedEnd = YES;
-        return [NSData data];
-    }
-    if (!readOK) {
-        if (error) {
-            *error = readError ?: VoiceAudioFileError(-7, @"Cannot read audio data");
-        }
-        return nil;
-    }
-    if (input.frameLength == 0) {
-        _reachedEnd = YES;
-        return [NSData data];
-    }
-
     if (!_converter) {
-        const float *samples = input.floatChannelData[0];
-        return [NSData dataWithBytes:samples length:input.frameLength * sizeof(float)];
+        AVAudioPCMBuffer *input = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_sourceFormat frameCapacity:kReadFrames];
+        NSError *readError = nil;
+        BOOL readOK = [_file readIntoBuffer:input error:&readError];
+        if (input.frameLength > 0) {
+            return [NSData dataWithBytes:input.floatChannelData[0] length:input.frameLength * sizeof(float)];
+        }
+        _reachedEnd = YES;
+        BOOL atEnd = (_file.length > 0 && _file.framePosition >= _file.length);
+        if (!readOK && readError && !atEnd) {
+            if (error) {
+                *error = readError;
+            }
+            return nil;
+        }
+        return [NSData data];
     }
 
     double ratio = _targetFormat.sampleRate / _sourceFormat.sampleRate;
-    AVAudioFrameCount capacity = (AVAudioFrameCount)ceil((double)input.frameLength * ratio) + 64;
-    AVAudioPCMBuffer *output = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_targetFormat frameCapacity:capacity];
-    __block BOOL consumed = NO;
-    NSError *convertError = nil;
-    [_converter convertToBuffer:output
-                          error:&convertError
-             withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount inNum, AVAudioConverterInputStatus *status) {
-                 if (consumed) {
-                     *status = AVAudioConverterInputStatus_NoDataNow;
-                     return nil;
-                 }
-                 consumed = YES;
-                 *status = AVAudioConverterInputStatus_HaveData;
-                 return input;
-             }];
-    if (convertError) {
-        if (error) {
-            *error = convertError;
+    AVAudioFrameCount outCapacity = (AVAudioFrameCount)ceil((double)kReadFrames * ratio) + 2048;
+    for (NSUInteger pass = 0; pass < 64; pass++) {
+        if (_converterDrained) {
+            _reachedEnd = YES;
+            return [NSData data];
         }
-        return nil;
+        AVAudioPCMBuffer *output = [[AVAudioPCMBuffer alloc] initWithPCMFormat:_targetFormat frameCapacity:outCapacity];
+        NSError *convertError = nil;
+        __block NSError *sourceError = nil;
+        AVAudioConverterOutputStatus status =
+            [_converter convertToBuffer:output
+                                  error:&convertError
+                     withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount inNum, AVAudioConverterInputStatus *outStatus) {
+                         if (self->_sourceEOF) {
+                             *outStatus = AVAudioConverterInputStatus_EndOfStream;
+                             return nil;
+                         }
+                         NSUInteger request = MIN(MAX((NSUInteger)inNum, (NSUInteger)1024), (NSUInteger)32768);
+                         AVAudioPCMBuffer *inBuf = [[AVAudioPCMBuffer alloc] initWithPCMFormat:self->_sourceFormat
+                                                                                 frameCapacity:(AVAudioFrameCount)request];
+                         NSError *fileError = nil;
+                         BOOL readOK = [self->_file readIntoBuffer:inBuf error:&fileError];
+                         if (inBuf.frameLength > 0) {
+                             *outStatus = AVAudioConverterInputStatus_HaveData;
+                             return inBuf;
+                         }
+                         self->_sourceEOF = YES;
+                         BOOL atEnd = (self->_file.length > 0 && self->_file.framePosition >= self->_file.length);
+                         if (!readOK && fileError && !atEnd) {
+                             sourceError = fileError;
+                         }
+                         *outStatus = AVAudioConverterInputStatus_EndOfStream;
+                         return nil;
+                     }];
+        if (sourceError) {
+            if (error) {
+                *error = sourceError;
+            }
+            return nil;
+        }
+        if (status == AVAudioConverterOutputStatus_Error || (convertError && output.frameLength == 0)) {
+            if (error) {
+                *error = convertError ?: VoiceAudioFileError(-7, @"Cannot convert audio data");
+            }
+            return nil;
+        }
+        if (output.frameLength > 0) {
+            return [NSData dataWithBytes:output.floatChannelData[0] length:output.frameLength * sizeof(float)];
+        }
+        if (status == AVAudioConverterOutputStatus_EndOfStream ||
+            (self->_sourceEOF && status == AVAudioConverterOutputStatus_InputRanDry)) {
+            _converterDrained = YES;
+            _reachedEnd = YES;
+            return [NSData data];
+        }
     }
-    if (output.frameLength == 0) {
-        return [NSData data];
+    if (error) {
+        *error = VoiceAudioFileError(-7, @"Audio conversion made no progress");
     }
-    return [NSData dataWithBytes:output.floatChannelData[0] length:output.frameLength * sizeof(float)];
+    return nil;
 }
 
 - (BOOL)seekToStartWithError:(NSError **)error {
@@ -238,6 +222,16 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
         }
         return NO;
     }
+    AVAudioConverter *newConverter = nil;
+    if (_converter) {
+        newConverter = [[AVAudioConverter alloc] initFromFormat:_sourceFormat toFormat:_targetFormat];
+        if (!newConverter) {
+            if (error) {
+                *error = VoiceAudioFileError(-5, @"Cannot reset audio converter");
+            }
+            return NO;
+        }
+    }
     @try {
         _file.framePosition = 0;
     } @catch (NSException *exception) {
@@ -246,7 +240,12 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
         }
         return NO;
     }
+    if (newConverter) {
+        _converter = newConverter;
+    }
     _reachedEnd = NO;
+    _sourceEOF = NO;
+    _converterDrained = NO;
     return YES;
 }
 
@@ -256,7 +255,8 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
     _sourceFormat = nil;
     _targetFormat = nil;
     _reachedEnd = NO;
-    _convertsInOneShot = NO;
+    _sourceEOF = NO;
+    _converterDrained = NO;
 }
 
 + (NSData *)sampleDataForURL:(NSURL *)url maxSeconds:(NSTimeInterval)maxSeconds error:(NSError **)error {
@@ -267,14 +267,24 @@ static NSError *VoiceAudioFileError(NSInteger code, NSString *message) {
     NSMutableData *acc = [NSMutableData data];
     NSUInteger maxBytes = (NSUInteger)(MAX(0.0, maxSeconds) * kTargetSampleRate * sizeof(float));
     while (maxBytes == 0 || acc.length < maxBytes) {
-        NSData *chunk = [reader readChunkWithError:error];
+        NSError *readError = nil;
+        NSData *chunk = [reader readChunkWithError:&readError];
         if (!chunk) {
+            [reader close];
+            if (error) {
+                *error = readError ?: VoiceAudioFileError(-7, @"Cannot read audio data");
+            }
             return nil;
         }
         if (chunk.length == 0) {
             break;
         }
-        [acc appendData:chunk];
+        NSUInteger appendLength = chunk.length;
+        if (maxBytes > 0 && appendLength > maxBytes - acc.length) {
+            appendLength = maxBytes - acc.length;
+        }
+        appendLength -= appendLength % sizeof(float);
+        [acc appendBytes:chunk.bytes length:appendLength];
     }
     [reader close];
     if (acc.length == 0 && error) {

@@ -7,11 +7,34 @@ NSString *const VoiceLanguageZhHans = @"zh-Hans";
 NSString *const VoiceLanguageZhHant = @"zh-Hant";
 NSString *const VoiceLanguageEnglish = @"en";
 
-static BOOL VoiceIsWideScriptChar(unichar c) {
-    return (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7a3);
+static BOOL VoiceIsWideScriptChar(uint32_t c) {
+    return (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0x20000 && c <= 0x3134f) ||
+           (c >= 0x2f800 && c <= 0x2fa1f) || (c >= 0x1f300 && c <= 0x1faff);
 }
 
-static BOOL VoiceIsFullwidthPunct(unichar c) { return (c >= 0x3000 && c <= 0x303f) || (c >= 0xff00 && c <= 0xff65); }
+static BOOL VoiceIsFullwidthPunct(uint32_t c) { return (c >= 0x3000 && c <= 0x303f) || (c >= 0xff00 && c <= 0xff65); }
+
+static uint32_t VoiceFirstCodePoint(NSString *string) {
+    unichar first = [string characterAtIndex:0];
+    if (first >= 0xD800 && first <= 0xDBFF && string.length >= 2) {
+        unichar second = [string characterAtIndex:1];
+        if (second >= 0xDC00 && second <= 0xDFFF) {
+            return 0x10000 + (((uint32_t)first - 0xD800) << 10) + ((uint32_t)second - 0xDC00);
+        }
+    }
+    return first;
+}
+
+static uint32_t VoiceLastCodePoint(NSString *string) {
+    unichar last = [string characterAtIndex:string.length - 1];
+    if (last >= 0xDC00 && last <= 0xDFFF && string.length >= 2) {
+        unichar prev = [string characterAtIndex:string.length - 2];
+        if (prev >= 0xD800 && prev <= 0xDBFF) {
+            return 0x10000 + (((uint32_t)prev - 0xD800) << 10) + ((uint32_t)last - 0xDC00);
+        }
+    }
+    return last;
+}
 
 static NSCharacterSet *VoiceNoSpaceBeforeSet(void) {
     static NSCharacterSet *set;
@@ -31,12 +54,13 @@ static NSCharacterSet *VoiceNoSpaceAfterSet(void) {
     return set;
 }
 
-static BOOL VoiceNeedsSpaceBetweenTailHead(unichar tail, unichar head) {
+static BOOL VoiceNeedsSpaceBetweenTailHead(uint32_t tail, uint32_t head) {
     NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
-    if ([ws characterIsMember:tail] || [ws characterIsMember:head]) {
+    if ((tail <= 0xFFFF && [ws characterIsMember:(unichar)tail]) || (head <= 0xFFFF && [ws characterIsMember:(unichar)head])) {
         return NO;
     }
-    if ([VoiceNoSpaceBeforeSet() characterIsMember:head] || [VoiceNoSpaceAfterSet() characterIsMember:tail]) {
+    if ((head <= 0xFFFF && [VoiceNoSpaceBeforeSet() characterIsMember:(unichar)head]) ||
+        (tail <= 0xFFFF && [VoiceNoSpaceAfterSet() characterIsMember:(unichar)tail])) {
         return NO;
     }
     if (VoiceIsFullwidthPunct(tail) || VoiceIsFullwidthPunct(head)) {
@@ -55,8 +79,8 @@ static NSString *VoiceConcatPiece(NSString *acc, NSString *piece, BOOL joinFlag)
     if (acc.length == 0 || joinFlag) {
         return [acc stringByAppendingString:piece];
     }
-    unichar tail = [acc characterAtIndex:acc.length - 1];
-    unichar head = [piece characterAtIndex:0];
+    uint32_t tail = VoiceLastCodePoint(acc);
+    uint32_t head = VoiceFirstCodePoint(piece);
     if (VoiceNeedsSpaceBetweenTailHead(tail, head)) {
         return [acc stringByAppendingFormat:@" %@", piece];
     }
@@ -133,8 +157,11 @@ NSData *VoiceTailData(NSData *data, NSUInteger maxBytes) {
 }
 
 NSString *VoiceStringByKeepingTail(NSString *string, NSUInteger maxUTF16Length) {
+    if (!string || maxUTF16Length == 0) {
+        return @"";
+    }
     if (string.length <= maxUTF16Length) {
-        return string ?: @"";
+        return string;
     }
     NSUInteger start = string.length - maxUTF16Length;
     unichar first = [string characterAtIndex:start];
