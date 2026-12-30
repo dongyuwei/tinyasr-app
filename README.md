@@ -27,12 +27,14 @@ First run of `scripts/get-tinyasr.sh` compiles the pinned tinyasr static library
 
 ## Using the app
 
-1. Launch `TinyAsrApp.app`; a microphone icon appears in the menu bar.
-2. Allow it once under **System Settings → Privacy & Security → Accessibility** (called **System &
-   App Protection Override** on macOS 26; the menu shows “Allow control of this computer…” until
-   then). To type into any app rather than selected apps only, grant full control, and grant
-   Microphone access on first dictation.
-3. **Tap Right Shift** to start dictating, tap it again to stop. The HUD capsule shows the live
+1. Launch `TinyAsrApp.app`; a waveform icon appears in the menu bar.
+2. Two permissions are needed: **Input Monitoring** (for listening to the global hotkey; macOS tracks
+   it as `ListenEvent`) and **Accessibility** / **System & App Protection Override** (for typing text
+   into other apps and the hotkey tap fallback). Also grant **Microphone** access on first dictation.
+3. **Tap Right Shift** to start dictating, tap it again to stop. You can switch the trigger to **Right
+   Option** or **Fn (Globe)** via menu → **Hotkey key** (for Fn, set System Settings → Keyboard →
+   “Press 🌐 key to” to **Do Nothing**, otherwise macOS intercepts it for input-source switching or
+   emoji). The HUD capsule shows the live
    transcript; when the session ends the text is typed directly into the focused text field by
    default (requires Accessibility). If direct typing is unavailable, the text falls back to the
    clipboard. Use menu → **Insert result** to switch between **Type into focused field** and

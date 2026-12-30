@@ -341,6 +341,28 @@
     XCTAssertEqual(self.clipboard.writtenStrings.count, (NSUInteger)0);
 }
 
+- (void)testHotkeyKeyCanBeChangedToRightOption {
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Right Option" action:nil keyEquivalent:@""];
+    item.representedObject = @"rightOption";
+    [self.delegate chooseHotkeyKey:item];
+    XCTAssertEqual([self.delegate hotkeyTriggerKeyCode], (unsigned short)kVoiceRightOptionKeyCode);
+    XCTAssertEqualObjects([self.delegate hotkeyTriggerDisplayName], @"Right Option");
+    XCTAssertEqualObjects([self.preferences stringForKey:VoiceHotkeyKeyPreferenceKey], @"rightOption");
+
+    VoiceHotkeyEvent press = {.type = VoiceHotkeyEventFlagsChanged,
+                              .keyCode = kVoiceRightOptionKeyCode,
+                              .modifiers = NSEventModifierFlagOption,
+                              .timestamp = 10.0};
+    VoiceHotkeyEvent release = {
+        .type = VoiceHotkeyEventFlagsChanged, .keyCode = kVoiceRightOptionKeyCode, .modifiers = 0, .timestamp = 10.1};
+    [self.delegate handleHotkeyEvent:&press];
+    [self.delegate handleHotkeyEvent:&release];
+    XCTAssertEqual(self.sessionStub.startCount, (NSUInteger)1);
+
+    [self tapOnRightShift];
+    XCTAssertEqual(self.sessionStub.startCount, (NSUInteger)1, @"Right Shift no longer triggers after switching to Right Option");
+}
+
 - (void)testDefaultLanguageIsTheBundledChineseModel {
     XCTAssertEqualObjects([self.delegate currentLanguage], @"zh-Hans");
     XCTAssertTrue([VoiceLanguageCatalog isBundledLanguageCode:[self.delegate currentLanguage]]);

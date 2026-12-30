@@ -6,6 +6,7 @@ NSString *const VoiceDownloadSourcePreferenceKey = @"voiceDownloadSource";
 NSString *const VoiceSoundPreferenceKey = @"voiceSoundEnabled";
 NSString *const VoiceOutputModePreferenceKey = @"voiceOutputMode";
 NSString *const VoiceHotkeyPreferenceKey = @"voiceHotkeyEnabled";
+NSString *const VoiceHotkeyKeyPreferenceKey = @"voiceHotkeyKey";
 
 NSString *VoiceSupportRootDirectory(void) {
     return [[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support"] stringByAppendingPathComponent:@"TinyAsrApp"];
@@ -22,5 +23,6 @@ void VoiceRegisterDefaultPreferences(NSUserDefaults *preferences) {
         VoiceSoundPreferenceKey : @YES,
         VoiceOutputModePreferenceKey : @"type",
         VoiceHotkeyPreferenceKey : @YES,
+        VoiceHotkeyKeyPreferenceKey : @"rightShift",
     }];
 }

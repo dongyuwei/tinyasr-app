@@ -4,11 +4,12 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Global Right Shift monitoring for a menu bar app (no input method, so no IMK event hook).
+// Global hotkey monitoring for a menu bar app (no input method, so no IMK event hook).
 //
-// A listen-only CGEvent tap feeds the VoiceHotkey state machine when Accessibility is granted
-// (Privacy & Security → Accessibility). Only when the tap cannot be created does it fall back to
-// NSEvent global + local monitors so both paths never feed events into the same tap.
+// A listen-only CGEvent tap feeds the VoiceHotkey state machine when Input Monitoring
+// (kTCCServiceListenEvent) permission is granted. Only when the tap is unavailable does it fall back
+// to NSEvent global + local monitors so both paths never feed events into the same tap. Accessibility
+// permission (kTCCServiceAccessibility) is a separate service used for typing CGEvents into apps.
 typedef struct {
     VoiceHotkeyEventType type;
     unsigned short keyCode;
@@ -30,6 +31,11 @@ typedef struct {
 @property(nonatomic, readonly) BOOL nseventMonitorActive;
 // YES when the CGEvent tap could not be created (Accessibility not granted).
 @property(nonatomic, readonly) BOOL accessibilityRequired;
+
+// Input Monitoring (keyboard listening) permission, required for global key events via CGEvent tap.
++ (BOOL)hasListenEventAccess;
+// Shows the system prompt asking for Input Monitoring access; returns current access state.
++ (BOOL)requestListenEventAccess;
 
 + (BOOL)isProcessTrustedForAccessibility;
 // Shows the system prompt asking for Accessibility access.

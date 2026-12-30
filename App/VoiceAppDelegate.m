@@ -39,6 +39,7 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     self.preferences = [NSUserDefaults standardUserDefaults];
     VoiceRegisterDefaultPreferences(self.preferences);
+    _hotkeyState.triggerKeyCode = 0;
     VoiceHotkeyReset(&_hotkeyState);
 
     self.hudPanel = [[VoiceHUDPanel alloc] init];
@@ -58,7 +59,8 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     _statusItem.button.image = [NSImage imageWithSystemSymbolName:@"waveform" accessibilityDescription:@"Voice input"];
     // Keep a text fallback so the item is never an invisible zero-width slot.
     _statusItem.button.title = _statusItem.button.image ? @"" : @"Voice";
-    _statusItem.button.toolTip = @"tinyasr voice — tap Right Shift to dictate";
+    _hotkeyState.triggerKeyCode = [self hotkeyTriggerKeyCode];
+    _statusItem.button.toolTip = [NSString stringWithFormat:@"tinyasr voice — tap %@ to dictate", [self hotkeyTriggerDisplayName]];
     [self rebuildStatusMenu];
 
     __weak typeof(self) weakSelf = self;
@@ -69,9 +71,10 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     if (![self.hotkeyMonitor startWithError:&monitorError]) {
         NSLog(@"[tinyasr] hotkey monitoring unavailable: %@", monitorError.localizedDescription);
     } else {
-        NSLog(@"[tinyasr] hotkey monitoring: eventTap=%@ nseventMonitors=%@ accessibility=%@",
+        NSLog(@"[tinyasr] hotkey monitoring: eventTap=%@ nseventMonitors=%@ accessibility=%@ listenEvent=%@",
               self.hotkeyMonitor.eventTapActive ? @"on" : @"off", self.hotkeyMonitor.nseventMonitorActive ? @"on" : @"off",
-              [VoiceHotkeyMonitor isProcessTrustedForAccessibility] ? @"granted" : @"not granted");
+              [VoiceHotkeyMonitor isProcessTrustedForAccessibility] ? @"granted" : @"not granted",
+              [VoiceHotkeyMonitor hasListenEventAccess] ? @"granted" : @"not granted");
     }
     [self refreshStatusItem];
 
@@ -100,8 +103,35 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
         return;
     }
 
-    if (![VoiceHotkeyMonitor isProcessTrustedForAccessibility]) {
+    if ([arguments containsObject:@"--selftest-hotkey"]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateCombinedSessionState);
+            CGEventRef down = CGEventCreateKeyboardEvent(source, kVoiceHotkeyKeyCode, true);
+            CGEventRef up = CGEventCreateKeyboardEvent(source, kVoiceHotkeyKeyCode, false);
+            CGEventSetType(down, kCGEventFlagsChanged);
+            CGEventSetFlags(down, kCGEventFlagMaskShift | kVoiceDeviceRightShiftMask);
+            CGEventSetType(up, kCGEventFlagsChanged);
+            CGEventSetFlags(up, 0);
+            CGEventPost(kCGHIDEventTap, down);
+            CGEventPost(kCGHIDEventTap, up);
+            CFRelease(down);
+            CFRelease(up);
+            if (source) {
+                CFRelease(source);
+            }
+        });
+        return;
+    }
+
+    BOOL listenOK = [VoiceHotkeyMonitor hasListenEventAccess];
+    BOOL axOK = [VoiceHotkeyMonitor isProcessTrustedForAccessibility];
+    if (!listenOK) {
+        [VoiceHotkeyMonitor requestListenEventAccess];
+    }
+    if (!axOK) {
         [VoiceHotkeyMonitor requestAccessibilityPrompt];
+    }
+    if (!listenOK || !axOK) {
         [self startAccessibilityPollTimer];
     }
 }
@@ -114,14 +144,27 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
                                                        block:^(NSTimer *timer) {
                                                            (void)timer;
                                                            __strong typeof(weakSelf) strongSelf = weakSelf;
-                                                           if (!strongSelf || ![VoiceHotkeyMonitor isProcessTrustedForAccessibility]) {
+                                                           if (!strongSelf) {
                                                                return;
                                                            }
-                                                           [strongSelf stopAccessibilityPollTimer];
-                                                           if (!strongSelf->_hotkeyMonitor.eventTapActive) {
-                                                               [strongSelf->_hotkeyMonitor startWithError:nil];
+                                                           BOOL listenOK = [VoiceHotkeyMonitor hasListenEventAccess];
+                                                           BOOL axOK = [VoiceHotkeyMonitor isProcessTrustedForAccessibility];
+                                                           if (!listenOK) {
+                                                               return;
                                                            }
-                                                           [strongSelf rebuildStatusMenu];
+                                                           BOOL tapWasActive = strongSelf->_hotkeyMonitor.eventTapActive;
+                                                           if (!tapWasActive) {
+                                                               [strongSelf->_hotkeyMonitor startWithError:nil];
+                                                               if (strongSelf->_hotkeyMonitor.eventTapActive) {
+                                                                   NSLog(@"[tinyasr] Input Monitoring granted — hotkey tap active");
+                                                               }
+                                                           }
+                                                           if (tapWasActive != strongSelf->_hotkeyMonitor.eventTapActive || axOK) {
+                                                               [strongSelf rebuildStatusMenu];
+                                                           }
+                                                           if (axOK) {
+                                                               [strongSelf stopAccessibilityPollTimer];
+                                                           }
                                                        }];
     [[NSRunLoop mainRunLoop] addTimer:_accessibilityPollTimer forMode:NSRunLoopCommonModes];
 }
@@ -221,6 +264,40 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
 - (BOOL)hotkeyEnabled {
     id value = [self.preferences objectForKey:VoiceHotkeyPreferenceKey];
     return value ? [value boolValue] : YES;
+}
+
+- (unsigned short)hotkeyTriggerKeyCode {
+    NSString *key = [self.preferences stringForKey:VoiceHotkeyKeyPreferenceKey];
+    if ([key isEqualToString:@"rightOption"]) {
+        return kVoiceRightOptionKeyCode;
+    }
+    if ([key isEqualToString:@"fn"]) {
+        return kVoiceFunctionKeyCode;
+    }
+    return kVoiceHotkeyKeyCode;
+}
+
+- (NSString *)hotkeyTriggerDisplayName {
+    switch ([self hotkeyTriggerKeyCode]) {
+    case kVoiceRightOptionKeyCode:
+        return @"Right Option";
+    case kVoiceFunctionKeyCode:
+        return @"Fn (Globe)";
+    default:
+        return @"Right Shift";
+    }
+}
+
+- (void)chooseHotkeyKey:(id)sender {
+    NSString *key = [sender isKindOfClass:[NSMenuItem class]] ? ((NSMenuItem *)sender).representedObject : nil;
+    if (![key isEqualToString:@"rightShift"] && ![key isEqualToString:@"rightOption"] && ![key isEqualToString:@"fn"]) {
+        return;
+    }
+    [self.preferences setObject:key forKey:VoiceHotkeyKeyPreferenceKey];
+    VoiceHotkeyReset(&_hotkeyState);
+    _hotkeyState.triggerKeyCode = [self hotkeyTriggerKeyCode];
+    _statusItem.button.toolTip = [NSString stringWithFormat:@"tinyasr voice — tap %@ to dictate", [self hotkeyTriggerDisplayName]];
+    [self rebuildStatusMenu];
 }
 
 - (VoiceTextOutputMode)outputMode {
@@ -389,9 +466,15 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
         [self.hudPanel hide];
         return;
     }
+    _hotkeyState.triggerKeyCode = [self hotkeyTriggerKeyCode];
+    if (event->type == VoiceHotkeyEventFlagsChanged && event->keyCode == _hotkeyState.triggerKeyCode) {
+        NSLog(@"[tinyasr] hotkey %@ flags=0x%lx ts=%.3f", [self hotkeyTriggerDisplayName], (unsigned long)event -> modifiers,
+              event -> timestamp);
+    }
     if (!VoiceHotkeyHandleEvent(&_hotkeyState, event->type, event->keyCode, event->modifiers, event->timestamp)) {
         return;
     }
+    NSLog(@"[tinyasr] %@ solo tap accepted", [self hotkeyTriggerDisplayName]);
     if (![self hotkeyEnabled]) {
         return;
     }
@@ -640,6 +723,15 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     [VoiceHotkeyMonitor requestAccessibilityPrompt];
     NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
     [[NSWorkspace sharedWorkspace] openURL:url];
+    [self startAccessibilityPollTimer];
+}
+
+- (void)requestListenEvent:(id)sender {
+    (void)sender;
+    [VoiceHotkeyMonitor requestListenEventAccess];
+    NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"];
+    [[NSWorkspace sharedWorkspace] openURL:url];
+    [self startAccessibilityPollTimer];
 }
 
 - (void)quit:(id)sender {
@@ -697,13 +789,25 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     soundItem.state = (soundValue ? [soundValue boolValue] : YES) ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:soundItem];
 
-    NSMenuItem *hotkeyItem = [[NSMenuItem alloc] initWithTitle:@"Right Shift shortcut" action:@selector(toggleHotkey:) keyEquivalent:@""];
+    NSMenuItem *hotkeyItem = [[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"%@ shortcut", [self hotkeyTriggerDisplayName]]
+                                                        action:@selector(toggleHotkey:)
+                                                 keyEquivalent:@""];
     hotkeyItem.target = self;
     hotkeyItem.state = [self hotkeyEnabled] ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:hotkeyItem];
 
-    // A listen-only tap can exist even while the process is untrusted, but it then receives no key
-    // events, so gate the hint on the trust state rather than on the tap handle.
+    NSMenuItem *hotkeyKeyItem = [[NSMenuItem alloc] initWithTitle:@"Hotkey key" action:nil keyEquivalent:@""];
+    hotkeyKeyItem.submenu = [self buildHotkeyKeyMenu];
+    [menu addItem:hotkeyKeyItem];
+
+    // Listening needs Input Monitoring; typing CGEvents needs Accessibility. They are separate grants.
+    if ([VoiceHotkeyMonitor hasListenEventAccess] == NO) {
+        NSMenuItem *listenItem = [[NSMenuItem alloc] initWithTitle:@"Allow keyboard listening (Input Monitoring)…"
+                                                            action:@selector(requestListenEvent:)
+                                                     keyEquivalent:@""];
+        listenItem.target = self;
+        [menu addItem:listenItem];
+    }
     if ([VoiceHotkeyMonitor isProcessTrustedForAccessibility] == NO) {
         NSMenuItem *accessibilityItem = [[NSMenuItem alloc] initWithTitle:@"Allow control of this computer…"
                                                                    action:@selector(requestAccessibility:)
@@ -718,6 +822,25 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     [menu addItem:quitItem];
 
     return menu;
+}
+
+- (NSMenu *)buildHotkeyKeyMenu {
+    NSMenu *submenu = [[NSMenu alloc] initWithTitle:@"Hotkey key"];
+    NSString *selected = [self.preferences stringForKey:VoiceHotkeyKeyPreferenceKey] ?: @"rightShift";
+    NSArray<NSArray<NSString *> *> *options =
+        @[ @[ @"rightShift", @"Right Shift" ], @[ @"rightOption", @"Right Option" ], @[ @"fn", @"Fn (Globe)" ] ];
+    for (NSArray<NSString *> *entry in options) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:entry[1] action:@selector(chooseHotkeyKey:) keyEquivalent:@""];
+        item.representedObject = entry[0];
+        item.target = self;
+        item.state = [selected isEqualToString:entry[0]] ? NSControlStateValueOn : NSControlStateValueOff;
+        if ([entry[0] isEqualToString:@"fn"]) {
+            item.toolTip = @"Fn/Globe also switches input sources or shows emoji unless System Settings → Keyboard → Press 🌐 key is set "
+                           @"to Do Nothing";
+        }
+        [submenu addItem:item];
+    }
+    return submenu;
 }
 
 // Clipboard vs. typing into the focused text field.

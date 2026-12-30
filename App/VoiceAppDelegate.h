@@ -41,6 +41,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (VoiceTextOutputMode)outputMode;
 - (id<VoiceTextOutputWriting>)resolvedOutputWriter;
 - (void)chooseOutputMode:(VoiceTextOutputMode)mode;
+- (unsigned short)hotkeyTriggerKeyCode;
+- (NSString *)hotkeyTriggerDisplayName;
+- (void)chooseHotkeyKey:(id)sender;
 - (NSString *)statusMessageForEmittedText:(NSString *)transcript sourceURL:(NSURL *_Nullable)sourceURL emitted:(BOOL)emitted;
 
 @end

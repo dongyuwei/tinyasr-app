@@ -75,6 +75,14 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
     return self;
 }
 
++ (BOOL)hasListenEventAccess {
+    return CGPreflightListenEventAccess();
+}
+
++ (BOOL)requestListenEventAccess {
+    return CGRequestListenEventAccess();
+}
+
 + (BOOL)isProcessTrustedForAccessibility {
     return AXIsProcessTrusted();
 }
@@ -87,6 +95,10 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
 #pragma mark - CGEvent tap (needs Accessibility)
 
 - (BOOL)startEventTap {
+    // A tap handle can exist without Input Monitoring permission yet receive zero key events.
+    if (![VoiceHotkeyMonitor hasListenEventAccess]) {
+        return NO;
+    }
     CGEventMask mask = (1ULL << kCGEventKeyDown) | (1ULL << kCGEventKeyUp) | (1ULL << kCGEventFlagsChanged) |
                        (1ULL << kCGEventLeftMouseDown) | (1ULL << kCGEventRightMouseDown) | (1ULL << kCGEventOtherMouseDown);
 
@@ -217,7 +229,7 @@ static CGEventRef VoiceHotkeyTapCallback(CGEventTapProxy proxy, CGEventType type
         if (error) {
             *error = [NSError errorWithDomain:@"com.tinyasr.app.hotkey"
                                          code:-1
-                                     userInfo:@{NSLocalizedDescriptionKey : @"Cannot monitor the Right Shift key"}];
+                                     userInfo:@{NSLocalizedDescriptionKey : @"Cannot monitor hotkey events"}];
         }
         return NO;
     }

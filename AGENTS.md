@@ -74,14 +74,17 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
 
 ## Voice input conventions
 
-- Hotkey: a **solo tap of Right Shift** (keyCode 60) within 0.6 s on release, via
-  `VoiceHotkeyHandleEvent` in `Core/VoiceHotkey.h`. Combinations never trigger: any other key
-  down/up, any mouse button down, or another modifier (Cmd/Option/Control/Function or Left Shift)
-  held or pressed in between cancels the tap; mouse moves and scroll events are ignored so they cannot
-  break it. Esc cancels an active session. Timestamps passed to `VoiceHotkeyHandleEvent` must be in
-  seconds (CGEvent nanosecond timestamps are divided by 1e9 in `VoiceHotkeyMonitor`), and only one event
-  source (CGEvent tap, or NSEvent monitors as fallback) feeds the state machine. Keep this logic pure
-  (no NSEvent objects) so it stays unit-testable.
+- Hotkey: a **solo tap of the configured trigger** (default Right Shift keyCode 60; `voiceHotkeyKey`
+  can also select Right Option 61 or Fn 63) within 0.6 s on release, via `VoiceHotkeyHandleEvent` in
+  `Core/VoiceHotkey.h`. Combinations never trigger: any other key down/up, mouse button down, or other
+  modifier cancels the tap; mouse moves/scrolls ignored. Esc cancels an active session. Timestamps
+  passed to `VoiceHotkeyHandleEvent` are in seconds (CGEvent ns divided by 1e9 in `VoiceHotkeyMonitor`),
+  and only one event source (CGEvent tap, or NSEvent monitors as fallback) feeds the state machine.
+  Keep this logic pure (no NSEvent objects) so it stays unit-testable.
+- Global key listening requires **Input Monitoring** (`CGPreflightListenEventAccess`, TCC service
+  `ListenEvent`), which is separate from **Accessibility** (`AXIsProcessTrusted`, used for `CGEventPost`
+  typing). A CGEvent tap handle can exist without `ListenEvent` access yet receive zero key events, so
+  never gate `eventTapActive` on tap handle creation alone.
 - Only ONE ASR model is in RAM at a time; `TinyAsrEngine` frees the previous model when a session
   finishes or is cancelled and also on system memory pressure.
 - At most one engine instance is shared between dictation and file transcription so the two never hold

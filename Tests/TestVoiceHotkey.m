@@ -179,6 +179,41 @@
     XCTAssertTrue([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:2.1]);
 }
 
+- (void)testRightOptionSoloTapTriggersOnlyWhenSelected {
+    VoiceHotkeyState state;
+    VoiceHotkeyReset(&state);
+    state.triggerKeyCode = kVoiceRightOptionKeyCode;
+    XCTAssertEqual(state.triggerKeyCode, (unsigned short)kVoiceRightOptionKeyCode);
+
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:NSEventModifierFlagShift time:1.0]);
+    XCTAssertFalse([self flags:&state keyCode:kVoiceHotkeyKeyCode modifiers:0 time:1.1], @"Right Shift ignored when Right Option selected");
+
+    XCTAssertFalse([self flags:&state
+                       keyCode:kVoiceRightOptionKeyCode
+                     modifiers:(NSEventModifierFlagOption | kVoiceDeviceRightOptionMask)
+                          time:2.0]);
+    XCTAssertTrue([self flags:&state keyCode:kVoiceRightOptionKeyCode modifiers:0 time:2.1]);
+
+    const NSUInteger leftOpt = NSEventModifierFlagOption | kVoiceDeviceLeftOptionMask;
+    [self flags:&state keyCode:kVoiceLeftOptionKeyCode modifiers:leftOpt time:3.0];
+    [self flags:&state keyCode:kVoiceRightOptionKeyCode modifiers:(leftOpt | kVoiceDeviceRightOptionMask) time:3.1];
+    XCTAssertFalse([self flags:&state keyCode:kVoiceRightOptionKeyCode modifiers:leftOpt time:3.2], @"Left Option combo never triggers");
+    [self flags:&state keyCode:kVoiceLeftOptionKeyCode modifiers:0 time:3.3];
+}
+
+- (void)testFnSoloTapAndFunctionModifierConflict {
+    VoiceHotkeyState state;
+    VoiceHotkeyReset(&state);
+    state.triggerKeyCode = kVoiceFunctionKeyCode;
+
+    XCTAssertFalse([self flags:&state keyCode:kVoiceFunctionKeyCode modifiers:NSEventModifierFlagFunction time:1.0]);
+    XCTAssertTrue([self flags:&state keyCode:kVoiceFunctionKeyCode modifiers:0 time:1.15]);
+
+    [self flags:&state keyCode:kVoiceFunctionKeyCode modifiers:NSEventModifierFlagFunction time:2.0];
+    VoiceHotkeyHandleEvent(&state, VoiceHotkeyEventKeyDown, 1, NSEventModifierFlagFunction, 2.05);
+    XCTAssertFalse([self flags:&state keyCode:kVoiceFunctionKeyCode modifiers:0 time:2.1]);
+}
+
 - (void)testEscapeIsOnlyACancelOnKeyDown {
     XCTAssertTrue(VoiceHotkeyIsCancelEvent(VoiceHotkeyEventKeyDown, kVoiceCancelKeyCode));
     XCTAssertFalse(VoiceHotkeyIsCancelEvent(VoiceHotkeyEventKeyUp, kVoiceCancelKeyCode));

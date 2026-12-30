@@ -103,6 +103,7 @@
     XCTAssertTrue([defaults boolForKey:VoiceSoundPreferenceKey]);
     XCTAssertEqualObjects([defaults stringForKey:VoiceOutputModePreferenceKey], @"type");
     XCTAssertTrue([defaults boolForKey:VoiceHotkeyPreferenceKey]);
+    XCTAssertEqualObjects([defaults stringForKey:VoiceHotkeyKeyPreferenceKey], @"rightShift");
 }
 
 - (void)testSupportDirectoriesAreSharedBetweenAppAndCLI {

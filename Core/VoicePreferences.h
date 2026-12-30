@@ -11,5 +11,6 @@ FOUNDATION_EXPORT NSString *const VoiceDownloadSourcePreferenceKey; // voiceDown
 FOUNDATION_EXPORT NSString *const VoiceSoundPreferenceKey;          // voiceSoundEnabled
 FOUNDATION_EXPORT NSString *const VoiceOutputModePreferenceKey;     // voiceOutputMode
 FOUNDATION_EXPORT NSString *const VoiceHotkeyPreferenceKey;         // voiceHotkeyEnabled
+FOUNDATION_EXPORT NSString *const VoiceHotkeyKeyPreferenceKey;      // voiceHotkeyKey
 
 void VoiceRegisterDefaultPreferences(NSUserDefaults *preferences);
