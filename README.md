@@ -59,6 +59,27 @@ The CLI and the app share `~/Library/Application Support/TinyAsrApp/models`, so 
 either one is reused by the other. `--timeout <seconds>` (default 900) bounds transcription even if the
 native engine stalls; exit code is 1 on failure or timeout and 2 on a usage error.
 
+## CI and automatic releases
+
+`.github/workflows/ci.yml` (mirrors hallelujahIM's CI) runs on GitHub Actions (`macos-latest`):
+
+- Every non-doc push runs the headless unit tests and a Release build; non-master branches do not
+  publish releases.
+- Every push to `master` (or **Actions → CI → Run workflow** on `master`) publishes a prerelease tagged
+  `build-<shortSHA>` with:
+  - `TinyAsrApp-macOS.zip` (universal app bundling zh/en models + VAD)
+  - `tinyasr-cli-macOS.zip` (universal `tinyasr` CLI)
+  - `SHA256SUMS.txt`
+- Pushing a tag starting with `v` (e.g. `git tag v1.0.0 && git push origin v1.0.0`) publishes a
+  non-prerelease release named after the tag.
+
+CI builds are **ad-hoc signed** and not notarized. After downloading `TinyAsrApp-macOS.zip` from a
+browser, run `xattr -dr com.apple.quarantine TinyAsrApp.app` (or right-click → Open) on first launch.
+Because ad-hoc TCC grants bind to the binary CDHash, re-approve Input Monitoring and Accessibility on
+each update (`tccutil reset ListenEvent com.tinyasr.app.TinyAsrApp` and
+`tccutil reset Accessibility com.tinyasr.app.TinyAsrApp` clear stale entries first). Local builds with
+`CODE_SIGN_IDENTITY="Your Local Cert"` keep permissions across rebuilds.
+
 ## Models
 
 Chinese (`zh.tzf`) and English (`en-es-it-pt.tzf`) plus the VAD (`silero_vad.onnx`) are bundled in the

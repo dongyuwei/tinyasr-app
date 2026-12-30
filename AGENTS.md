@@ -37,6 +37,13 @@ Key entry points:
 - `sh scripts/install.sh` — copies the app to `~/Applications` and the CLI to `/usr/local/bin`
   (prints the `sudo` command when that directory is not writable).
 - `python3 scripts/gen-xcodeproj.py` — regenerates the Xcode project and its three shared schemes.
+- `bash scripts/package-release.sh [OUT_DIR]` — packages staged `TinyAsrApp.app` and `tinyasr` into
+  `TinyAsrApp-macOS.zip` and `tinyasr-cli-macOS.zip` (`ditto -c -k --norsrc`, so `unzip` keeps codesign
+  valid) plus `SHA256SUMS.txt`.
+- `.github/workflows/ci.yml` — mirrors hallelujahIM CI: runs headless tests on non-md pushes, builds on
+  non-release branches, and on `master` push (or manual `workflow_dispatch` on `master`) uploads an
+  ad-hoc signed `build-<shortSHA>` prerelease to GitHub Releases. Pushing a `v*` tag builds and uploads
+  a non-prerelease release named after the tag.
 
 Do not override `CONFIGURATION_BUILD_DIR` when invoking `xcodebuild` (pass `-derivedDataPath` instead),
 and do not re-sign over an existing signature with `sudo codesign --force`.

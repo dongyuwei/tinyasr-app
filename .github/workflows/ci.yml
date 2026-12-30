@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      RELEASE_ARTIFACT_DIR: /tmp/tinyasr-app/release-artifacts
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Rust Apple targets
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Get rustc version
+        id: rustc
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache tinyasr static library and model cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tinyasr/dist
+            tinyasr/model-cache
+            tinyasr/models-unpacked
+          key: tinyasr-${{ steps.rustc.outputs.version }}-${{ hashFiles('scripts/get-tinyasr.sh', 'scripts/tinyasr-Cargo.lock') }}
+          restore-keys: |
+            tinyasr-
+
+      - name: Run unit tests
+        run: sh unit-tests.sh
+
+      - name: Build app (non-release refs)
+        if: github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/v')
+        run: bash build.sh
+
+      - name: Build release app and verify bundle
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          bash build.sh
+          APP="/tmp/tinyasr-app/build/release/TinyAsrApp.app"
+          CLI="/tmp/tinyasr-app/build/release/tinyasr"
+          xcrun lipo -info "${APP}/Contents/MacOS/TinyAsrApp" | grep -q 'arm64'
+          xcrun lipo -info "${APP}/Contents/MacOS/TinyAsrApp" | grep -q 'x86_64'
+          xcrun lipo -info "${CLI}" | grep -q 'arm64'
+          xcrun lipo -info "${CLI}" | grep -q 'x86_64'
+          codesign --verify --deep --strict "${APP}"
+          "${APP}/Contents/MacOS/TinyAsrApp" --selftest-menu
+
+      - name: Package release assets
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        run: bash scripts/package-release.sh "${RELEASE_ARTIFACT_DIR}"
+
+      - name: Create GitHub release
+        if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse --short HEAD)"
+          SUBJECT="$(git log -1 --pretty=format:'%s' HEAD)"
+          IS_TAG_RELEASE=0
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              IS_TAG_RELEASE=1
+              TAG="${GITHUB_REF_NAME}"
+              TITLE="${GITHUB_REF_NAME} — ${SUBJECT}"
+          else
+              TAG="build-${SHA}"
+              TITLE="${SUBJECT:-Automated build $(date '+%Y-%m-%d %H:%M')} (${SHA})"
+          fi
+
+          RANGE="HEAD"
+          for t in $(git tag --sort=-creatordate); do
+            if [ "$t" != "$TAG" ]; then RANGE="${t}..HEAD"; break; fi
+          done
+          CHANGELOG="$(git log --pretty=format:'%s' "$RANGE" | head -n 30)"
+
+          ASSETS=()
+          for f in "${RELEASE_ARTIFACT_DIR}"/*.zip "${RELEASE_ARTIFACT_DIR}"/SHA256SUMS.txt; do
+            [ -e "$f" ] && ASSETS+=("$f")
+          done
+
+          NOTES="Automated release built from commit ${SHA} (\`dongyuwei/tinyasr-app\`)."
+          NOTES="${NOTES}
+
+          ### Assets
+          - \`TinyAsrApp-macOS.zip\` — universal menu bar app (Apple Silicon + Intel), bundles Chinese and English ASR models plus VAD. Unzip and move \`TinyAsrApp.app\` into \`/Applications\` or \`~/Applications\`.
+          - \`tinyasr-cli-macOS.zip\` — standalone CLI binary (\`tinyasr transcribe <audio> --language zh-Hans\`); downloads models on demand into \`~/Library/Application Support/TinyAsrApp/models\` shared with the app.
+
+          ### First-run setup
+          1. **Input Monitoring** (\`ListenEvent\`): needed so the global hotkey tap receives key events.
+          2. **Accessibility** (on macOS 26: **Privacy & Security → System & App Protection Override**, choose full control): needed to type text into other apps.
+          3. **Microphone**: prompted on first dictation.
+
+          Default trigger is a solo tap of **Right Shift** (tap again to stop, Esc cancels); switch via menu → **Hotkey key** to Right Option or Fn (Globe). Text is typed into the focused field and falls back to the clipboard when typing is unavailable.
+
+          ### Signing note (important)
+          CI builds are **ad-hoc signed** and unnotarized. macOS may quarantine browser downloads — run \`xattr -dr com.apple.quarantine /path/to/TinyAsrApp.app\` or right-click Open. Ad-hoc TCC grants bind to the binary CDHash, so each new ad-hoc build needs Input Monitoring / Accessibility re-approved (or run \`tccutil reset ListenEvent com.tinyasr.app.TinyAsrApp\` and \`tccutil reset Accessibility com.tinyasr.app.TinyAsrApp\` first). For local builds that keep permissions across rebuilds, build with a stable local codesigning identity (\`CODE_SIGN_IDENTITY=\"Your Local Cert\" bash build.sh\`)."
+          if [ -n "$CHANGELOG" ]; then
+            NOTES="$(printf '%s\n\n### Recent changes\n%s' "$NOTES" "$CHANGELOG")"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$IS_TAG_RELEASE" -eq 1 ]; then
+              gh release delete "$TAG" --yes
+            else
+              gh release delete "$TAG" --yes --cleanup-tag
+            fi
+          fi
+
+          PRERELEASE_ARGS=()
+          if [ "$IS_TAG_RELEASE" -eq 0 ]; then
+            PRERELEASE_ARGS=(--prerelease)
+          fi
+
+          gh release create "$TAG" "${ASSETS[@]}" \
+            --title "$TITLE" \
+            --notes "$NOTES" \
+            "${PRERELEASE_ARGS[@]}"
