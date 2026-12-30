@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "TG000000000000000081"
+               BlueprintIdentifier = "TG000000000000000083"
                BuildableName = "tinyasr"
                BlueprintName = "tinyasr"
                ReferencedContainer = "container:tinyasr-app.xcodeproj">

@@ -7,67 +7,68 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		BF000000000000000038 /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
-		BF000000000000000039 /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
-		BF00000000000000003A /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
-		BF00000000000000003B /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
-		BF00000000000000003C /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
-		BF00000000000000003D /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
-		BF00000000000000003E /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
-		BF00000000000000003F /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
-		BF000000000000000040 /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
-		BF000000000000000041 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
-		BF000000000000000042 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
-		BF000000000000000043 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
-		BF000000000000000044 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
-		BF000000000000000045 /* VoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001E /* VoiceAppDelegate.m */; };
-		BF000000000000000046 /* VoiceHUDPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001F /* VoiceHUDPanel.m */; };
-		BF000000000000000047 /* VoiceHotkeyMonitor.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000020 /* VoiceHotkeyMonitor.m */; };
-		BF000000000000000048 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000021 /* main.m */; };
-		BF000000000000000049 /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
-		BF00000000000000004A /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
-		BF00000000000000004B /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
-		BF00000000000000004C /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
-		BF00000000000000004D /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
-		BF00000000000000004E /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
-		BF00000000000000004F /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
-		BF000000000000000050 /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
-		BF000000000000000051 /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
-		BF000000000000000052 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
-		BF000000000000000053 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
-		BF000000000000000054 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
-		BF000000000000000055 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
-		BF000000000000000056 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000023 /* main.m */; };
-		BF000000000000000057 /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
-		BF000000000000000058 /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
-		BF000000000000000059 /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
-		BF00000000000000005A /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
-		BF00000000000000005B /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
-		BF00000000000000005C /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
-		BF00000000000000005D /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
-		BF00000000000000005E /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
-		BF00000000000000005F /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
-		BF000000000000000060 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
-		BF000000000000000061 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
-		BF000000000000000062 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
-		BF000000000000000063 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
-		BF000000000000000064 /* VoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001E /* VoiceAppDelegate.m */; };
-		BF000000000000000065 /* VoiceHUDPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001F /* VoiceHUDPanel.m */; };
-		BF000000000000000066 /* VoiceHotkeyMonitor.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000020 /* VoiceHotkeyMonitor.m */; };
-		BF000000000000000067 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000021 /* main.m */; };
-		BF000000000000000068 /* TestTinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000024 /* TestTinyAsrEngine.mm */; };
-		BF000000000000000069 /* TestVoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000025 /* TestVoiceAppDelegate.m */; };
-		BF00000000000000006A /* TestVoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000026 /* TestVoiceAudioFileReader.m */; };
-		BF00000000000000006B /* TestVoiceCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000027 /* TestVoiceCatalog.m */; };
-		BF00000000000000006C /* TestVoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000028 /* TestVoiceFileTranscriber.m */; };
-		BF00000000000000006D /* TestVoiceHotkey.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000029 /* TestVoiceHotkey.m */; };
-		BF00000000000000006E /* TestVoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002A /* TestVoiceModelManager.m */; };
-		BF00000000000000006F /* TestVoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002B /* TestVoiceSessionController.m */; };
-		BF000000000000000070 /* TestVoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002C /* TestVoiceSupport.m */; };
-		BF000000000000000071 /* VoiceTestSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002D /* VoiceTestSupport.m */; };
-		FB000000000000000030 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW00000000000000002F /* Cocoa.framework */; };
-		FB000000000000000032 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW000000000000000031 /* AVFoundation.framework */; };
-		FB000000000000000034 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW000000000000000033 /* XCTest.framework */; };
+		BF000000000000000039 /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
+		BF00000000000000003A /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
+		BF00000000000000003B /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
+		BF00000000000000003C /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
+		BF00000000000000003D /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
+		BF00000000000000003E /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
+		BF00000000000000003F /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
+		BF000000000000000040 /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
+		BF000000000000000041 /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
+		BF000000000000000042 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
+		BF000000000000000043 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
+		BF000000000000000044 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
+		BF000000000000000045 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
+		BF000000000000000046 /* VoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001E /* VoiceAppDelegate.m */; };
+		BF000000000000000047 /* VoiceHUDPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001F /* VoiceHUDPanel.m */; };
+		BF000000000000000048 /* VoiceHotkeyMonitor.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000020 /* VoiceHotkeyMonitor.m */; };
+		BF000000000000000049 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000021 /* main.m */; };
+		BF00000000000000004A /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
+		BF00000000000000004B /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
+		BF00000000000000004C /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
+		BF00000000000000004D /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
+		BF00000000000000004E /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
+		BF00000000000000004F /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
+		BF000000000000000050 /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
+		BF000000000000000051 /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
+		BF000000000000000052 /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
+		BF000000000000000053 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
+		BF000000000000000054 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
+		BF000000000000000055 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
+		BF000000000000000056 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
+		BF000000000000000057 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000023 /* main.m */; };
+		BF000000000000000058 /* TinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000002 /* TinyAsrEngine.mm */; };
+		BF000000000000000059 /* VoiceAudioCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000004 /* VoiceAudioCapture.m */; };
+		BF00000000000000005A /* VoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000007 /* VoiceAudioFileReader.m */; };
+		BF00000000000000005B /* VoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000009 /* VoiceFileTranscriber.m */; };
+		BF00000000000000005C /* VoiceLanguageCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000C /* VoiceLanguageCatalog.m */; };
+		BF00000000000000005D /* VoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000000E /* VoiceModelManager.m */; };
+		BF00000000000000005E /* VoicePreferences.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000010 /* VoicePreferences.m */; };
+		BF00000000000000005F /* VoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000013 /* VoiceSessionController.m */; };
+		BF000000000000000060 /* VoiceSoundFeedback.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000015 /* VoiceSoundFeedback.m */; };
+		BF000000000000000061 /* VoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000017 /* VoiceSupport.m */; };
+		BF000000000000000062 /* VoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000019 /* VoiceTextOutput.m */; };
+		BF000000000000000063 /* VoiceTheme.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001B /* VoiceTheme.m */; };
+		BF000000000000000064 /* VoiceTranscript.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001D /* VoiceTranscript.m */; };
+		BF000000000000000065 /* VoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001E /* VoiceAppDelegate.m */; };
+		BF000000000000000066 /* VoiceHUDPanel.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000001F /* VoiceHUDPanel.m */; };
+		BF000000000000000067 /* VoiceHotkeyMonitor.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000020 /* VoiceHotkeyMonitor.m */; };
+		BF000000000000000068 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000021 /* main.m */; };
+		BF000000000000000069 /* TestTinyAsrEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000024 /* TestTinyAsrEngine.mm */; };
+		BF00000000000000006A /* TestVoiceAppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000025 /* TestVoiceAppDelegate.m */; };
+		BF00000000000000006B /* TestVoiceAudioFileReader.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000026 /* TestVoiceAudioFileReader.m */; };
+		BF00000000000000006C /* TestVoiceCatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000027 /* TestVoiceCatalog.m */; };
+		BF00000000000000006D /* TestVoiceFileTranscriber.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000028 /* TestVoiceFileTranscriber.m */; };
+		BF00000000000000006E /* TestVoiceHotkey.m in Sources */ = {isa = PBXBuildFile; fileRef = FR000000000000000029 /* TestVoiceHotkey.m */; };
+		BF00000000000000006F /* TestVoiceModelManager.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002A /* TestVoiceModelManager.m */; };
+		BF000000000000000070 /* TestVoiceSessionController.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002B /* TestVoiceSessionController.m */; };
+		BF000000000000000071 /* TestVoiceSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002C /* TestVoiceSupport.m */; };
+		BF000000000000000072 /* TestVoiceTextOutput.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002D /* TestVoiceTextOutput.m */; };
+		BF000000000000000073 /* VoiceTestSupport.m in Sources */ = {isa = PBXBuildFile; fileRef = FR00000000000000002E /* VoiceTestSupport.m */; };
+		FB000000000000000031 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW000000000000000030 /* Cocoa.framework */; };
+		FB000000000000000033 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW000000000000000032 /* AVFoundation.framework */; };
+		FB000000000000000035 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FW000000000000000034 /* XCTest.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -115,61 +116,62 @@
 		FR00000000000000002A /* TestVoiceModelManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TestVoiceModelManager.m"; sourceTree = "<group>"; };
 		FR00000000000000002B /* TestVoiceSessionController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TestVoiceSessionController.m"; sourceTree = "<group>"; };
 		FR00000000000000002C /* TestVoiceSupport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TestVoiceSupport.m"; sourceTree = "<group>"; };
-		FR00000000000000002D /* VoiceTestSupport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "VoiceTestSupport.m"; sourceTree = "<group>"; };
-		FR00000000000000002E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
-		FW00000000000000002F /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = "System/Library/Frameworks/Cocoa.framework"; sourceTree = DEVELOPER_DIR; };
-		FW000000000000000031 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = "System/Library/Frameworks/AVFoundation.framework"; sourceTree = DEVELOPER_DIR; };
-		FW000000000000000033 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = "Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework"; sourceTree = DEVELOPER_DIR; };
-		PR000000000000000035 /* TinyAsrApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TinyAsrApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		PR000000000000000036 /* tinyasr */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = tinyasr; sourceTree = BUILT_PRODUCTS_DIR; };
-		PR000000000000000037 /* TinyAsrAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TinyAsrAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		FR00000000000000002D /* TestVoiceTextOutput.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "TestVoiceTextOutput.m"; sourceTree = "<group>"; };
+		FR00000000000000002E /* VoiceTestSupport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "VoiceTestSupport.m"; sourceTree = "<group>"; };
+		FR00000000000000002F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		FW000000000000000030 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = "System/Library/Frameworks/Cocoa.framework"; sourceTree = DEVELOPER_DIR; };
+		FW000000000000000032 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = "System/Library/Frameworks/AVFoundation.framework"; sourceTree = DEVELOPER_DIR; };
+		FW000000000000000034 /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = "Platforms/MacOSX.platform/Developer/Library/Frameworks/XCTest.framework"; sourceTree = DEVELOPER_DIR; };
+		PR000000000000000036 /* TinyAsrApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TinyAsrApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		PR000000000000000037 /* tinyasr */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = tinyasr; sourceTree = BUILT_PRODUCTS_DIR; };
+		PR000000000000000038 /* TinyAsrAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TinyAsrAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		PH000000000000000072 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				FB000000000000000032 /* AVFoundation.framework in Frameworks */,
-				FB000000000000000030 /* Cocoa.framework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		PH000000000000000073 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				FB000000000000000032 /* AVFoundation.framework in Frameworks */,
-				FB000000000000000030 /* Cocoa.framework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		PH000000000000000074 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				FB000000000000000032 /* AVFoundation.framework in Frameworks */,
-				FB000000000000000030 /* Cocoa.framework in Frameworks */,
-				FB000000000000000034 /* XCTest.framework in Frameworks */,
+				FB000000000000000033 /* AVFoundation.framework in Frameworks */,
+				FB000000000000000031 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		PH000000000000000075 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB000000000000000033 /* AVFoundation.framework in Frameworks */,
+				FB000000000000000031 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		PH000000000000000076 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB000000000000000033 /* AVFoundation.framework in Frameworks */,
+				FB000000000000000031 /* Cocoa.framework in Frameworks */,
+				FB000000000000000035 /* XCTest.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		GP000000000000000075 = {
+		GP000000000000000077 = {
 			isa = PBXGroup;
 			children = (
-				GP000000000000000078 /* Core */,
-				GP000000000000000079 /* App */,
-				GP00000000000000007A /* CLI */,
-				GP00000000000000007B /* Tests */,
-				GP000000000000000077 /* Frameworks */,
-				GP000000000000000076 /* Products */,
+				GP00000000000000007A /* Core */,
+				GP00000000000000007B /* App */,
+				GP00000000000000007C /* CLI */,
+				GP00000000000000007D /* Tests */,
+				GP000000000000000079 /* Frameworks */,
+				GP000000000000000078 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		GP000000000000000078 /* Core */ = {
+		GP00000000000000007A /* Core */ = {
 			isa = PBXGroup;
 			children = (
 				FR000000000000000001 /* TinyAsrEngine.h */,
@@ -205,7 +207,7 @@
 			path = "Core";
 			sourceTree = "<group>";
 		};
-		GP000000000000000079 /* App */ = {
+		GP00000000000000007B /* App */ = {
 			isa = PBXGroup;
 			children = (
 				FR00000000000000001E /* VoiceAppDelegate.m */,
@@ -217,7 +219,7 @@
 			path = "App";
 			sourceTree = "<group>";
 		};
-		GP00000000000000007A /* CLI */ = {
+		GP00000000000000007C /* CLI */ = {
 			isa = PBXGroup;
 			children = (
 				FR000000000000000023 /* main.m */,
@@ -225,7 +227,7 @@
 			path = "CLI";
 			sourceTree = "<group>";
 		};
-		GP00000000000000007B /* Tests */ = {
+		GP00000000000000007D /* Tests */ = {
 			isa = PBXGroup;
 			children = (
 				FR000000000000000024 /* TestTinyAsrEngine.mm */,
@@ -237,28 +239,29 @@
 				FR00000000000000002A /* TestVoiceModelManager.m */,
 				FR00000000000000002B /* TestVoiceSessionController.m */,
 				FR00000000000000002C /* TestVoiceSupport.m */,
-				FR00000000000000002D /* VoiceTestSupport.m */,
-				FR00000000000000002E /* Info.plist */,
+				FR00000000000000002D /* TestVoiceTextOutput.m */,
+				FR00000000000000002E /* VoiceTestSupport.m */,
+				FR00000000000000002F /* Info.plist */,
 			);
 			path = "Tests";
 			sourceTree = "<group>";
 		};
-		GP000000000000000077 /* Frameworks */ = {
+		GP000000000000000079 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				FW000000000000000031 /* AVFoundation.framework */,
-				FW00000000000000002F /* Cocoa.framework */,
-				FW000000000000000033 /* XCTest.framework */,
+				FW000000000000000032 /* AVFoundation.framework */,
+				FW000000000000000030 /* Cocoa.framework */,
+				FW000000000000000034 /* XCTest.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		GP000000000000000076 /* Products */ = {
+		GP000000000000000078 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				PR000000000000000035 /* TinyAsrApp.app */,
-				PR000000000000000036 /* tinyasr */,
-				PR000000000000000037 /* TinyAsrAppTests.xctest */,
+				PR000000000000000036 /* TinyAsrApp.app */,
+				PR000000000000000037 /* tinyasr */,
+				PR000000000000000038 /* TinyAsrAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -266,14 +269,14 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		TG00000000000000007D /* TinyAsrApp */ = {
+		TG00000000000000007F /* TinyAsrApp */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CL000000000000000080 /* Build configuration list for PBXNativeTarget "TinyAsrApp" */;
+			buildConfigurationList = CL000000000000000082 /* Build configuration list for PBXNativeTarget "TinyAsrApp" */;
 			buildPhases = (
-				PH00000000000000007C /* TinyAsrApp */,
 				PH00000000000000007E /* TinyAsrApp */,
-				PH000000000000000072 /* TinyAsrApp */,
-				PH00000000000000007F /* TinyAsrApp */,
+				PH000000000000000080 /* TinyAsrApp */,
+				PH000000000000000074 /* TinyAsrApp */,
+				PH000000000000000081 /* TinyAsrApp */,
 			);
 			buildRules = (
 			);
@@ -281,16 +284,16 @@
 			);
 			name = TinyAsrApp;
 			productName = TinyAsrApp;
-			productReference = PR000000000000000035 /* TinyAsrApp.app */;
+			productReference = PR000000000000000036 /* TinyAsrApp.app */;
 			productType = "com.apple.product-type.application";
 		};
-		TG000000000000000081 /* tinyasr */ = {
+		TG000000000000000083 /* tinyasr */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CL000000000000000084 /* Build configuration list for PBXNativeTarget "tinyasr" */;
+			buildConfigurationList = CL000000000000000086 /* Build configuration list for PBXNativeTarget "tinyasr" */;
 			buildPhases = (
-				PH000000000000000082 /* tinyasr */,
-				PH000000000000000073 /* tinyasr */,
-				PH000000000000000083 /* tinyasr */,
+				PH000000000000000084 /* tinyasr */,
+				PH000000000000000075 /* tinyasr */,
+				PH000000000000000085 /* tinyasr */,
 			);
 			buildRules = (
 			);
@@ -298,16 +301,16 @@
 			);
 			name = tinyasr;
 			productName = tinyasr;
-			productReference = PR000000000000000036 /* tinyasr */;
+			productReference = PR000000000000000037 /* tinyasr */;
 			productType = "com.apple.product-type.tool";
 		};
-		TG000000000000000085 /* TinyAsrAppTests */ = {
+		TG000000000000000087 /* TinyAsrAppTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CL000000000000000088 /* Build configuration list for PBXNativeTarget "TinyAsrAppTests" */;
+			buildConfigurationList = CL00000000000000008A /* Build configuration list for PBXNativeTarget "TinyAsrAppTests" */;
 			buildPhases = (
-				PH000000000000000086 /* TinyAsrAppTests */,
-				PH000000000000000074 /* TinyAsrAppTests */,
-				PH000000000000000087 /* TinyAsrAppTests */,
+				PH000000000000000088 /* TinyAsrAppTests */,
+				PH000000000000000076 /* TinyAsrAppTests */,
+				PH000000000000000089 /* TinyAsrAppTests */,
 			);
 			buildRules = (
 			);
@@ -315,23 +318,23 @@
 			);
 			name = TinyAsrAppTests;
 			productName = TinyAsrAppTests;
-			productReference = PR000000000000000037 /* TinyAsrAppTests.xctest */;
+			productReference = PR000000000000000038 /* TinyAsrAppTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		PJ000000000000000089 /* Project object */ = {
+		PJ00000000000000008B /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					TG00000000000000007D = {
+					TG00000000000000007F = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
-			buildConfigurationList = CL00000000000000008A /* Build configuration list for PBXProject "tinyasr-app" */;
+			buildConfigurationList = CL00000000000000008C /* Build configuration list for PBXProject "tinyasr-app" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -339,34 +342,34 @@
 				en,
 				Base,
 			);
-			mainGroup = GP000000000000000075;
-			productRefGroup = GP000000000000000076 /* Products */;
+			mainGroup = GP000000000000000077;
+			productRefGroup = GP000000000000000078 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				TG00000000000000007D /* TinyAsrApp */,
-				TG000000000000000081 /* tinyasr */,
-				TG000000000000000085 /* TinyAsrAppTests */,
+				TG00000000000000007F /* TinyAsrApp */,
+				TG000000000000000083 /* tinyasr */,
+				TG000000000000000087 /* TinyAsrAppTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		PH00000000000000007F /* Resources */ = {
+		PH000000000000000081 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		PH000000000000000083 /* Resources */ = {
+		PH000000000000000085 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		PH000000000000000087 /* Resources */ = {
+		PH000000000000000089 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -376,7 +379,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		PH00000000000000007C /* Bundle built-in ASR models */ = {
+		PH00000000000000007E /* Bundle built-in ASR models */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -398,89 +401,90 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		PH00000000000000007E /* Sources */ = {
+		PH000000000000000080 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF000000000000000038 /* TinyAsrEngine.mm in Sources */,
-				BF000000000000000045 /* VoiceAppDelegate.m in Sources */,
-				BF000000000000000039 /* VoiceAudioCapture.m in Sources */,
-				BF00000000000000003A /* VoiceAudioFileReader.m in Sources */,
-				BF00000000000000003B /* VoiceFileTranscriber.m in Sources */,
-				BF000000000000000046 /* VoiceHUDPanel.m in Sources */,
-				BF000000000000000047 /* VoiceHotkeyMonitor.m in Sources */,
-				BF00000000000000003C /* VoiceLanguageCatalog.m in Sources */,
-				BF00000000000000003D /* VoiceModelManager.m in Sources */,
-				BF00000000000000003E /* VoicePreferences.m in Sources */,
-				BF00000000000000003F /* VoiceSessionController.m in Sources */,
-				BF000000000000000040 /* VoiceSoundFeedback.m in Sources */,
-				BF000000000000000041 /* VoiceSupport.m in Sources */,
-				BF000000000000000042 /* VoiceTextOutput.m in Sources */,
-				BF000000000000000043 /* VoiceTheme.m in Sources */,
-				BF000000000000000044 /* VoiceTranscript.m in Sources */,
-				BF000000000000000048 /* main.m in Sources */,
+				BF000000000000000039 /* TinyAsrEngine.mm in Sources */,
+				BF000000000000000046 /* VoiceAppDelegate.m in Sources */,
+				BF00000000000000003A /* VoiceAudioCapture.m in Sources */,
+				BF00000000000000003B /* VoiceAudioFileReader.m in Sources */,
+				BF00000000000000003C /* VoiceFileTranscriber.m in Sources */,
+				BF000000000000000047 /* VoiceHUDPanel.m in Sources */,
+				BF000000000000000048 /* VoiceHotkeyMonitor.m in Sources */,
+				BF00000000000000003D /* VoiceLanguageCatalog.m in Sources */,
+				BF00000000000000003E /* VoiceModelManager.m in Sources */,
+				BF00000000000000003F /* VoicePreferences.m in Sources */,
+				BF000000000000000040 /* VoiceSessionController.m in Sources */,
+				BF000000000000000041 /* VoiceSoundFeedback.m in Sources */,
+				BF000000000000000042 /* VoiceSupport.m in Sources */,
+				BF000000000000000043 /* VoiceTextOutput.m in Sources */,
+				BF000000000000000044 /* VoiceTheme.m in Sources */,
+				BF000000000000000045 /* VoiceTranscript.m in Sources */,
+				BF000000000000000049 /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		PH000000000000000082 /* Sources */ = {
+		PH000000000000000084 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF000000000000000049 /* TinyAsrEngine.mm in Sources */,
-				BF00000000000000004A /* VoiceAudioCapture.m in Sources */,
-				BF00000000000000004B /* VoiceAudioFileReader.m in Sources */,
-				BF00000000000000004C /* VoiceFileTranscriber.m in Sources */,
-				BF00000000000000004D /* VoiceLanguageCatalog.m in Sources */,
-				BF00000000000000004E /* VoiceModelManager.m in Sources */,
-				BF00000000000000004F /* VoicePreferences.m in Sources */,
-				BF000000000000000050 /* VoiceSessionController.m in Sources */,
-				BF000000000000000051 /* VoiceSoundFeedback.m in Sources */,
-				BF000000000000000052 /* VoiceSupport.m in Sources */,
-				BF000000000000000053 /* VoiceTextOutput.m in Sources */,
-				BF000000000000000054 /* VoiceTheme.m in Sources */,
-				BF000000000000000055 /* VoiceTranscript.m in Sources */,
-				BF000000000000000056 /* main.m in Sources */,
+				BF00000000000000004A /* TinyAsrEngine.mm in Sources */,
+				BF00000000000000004B /* VoiceAudioCapture.m in Sources */,
+				BF00000000000000004C /* VoiceAudioFileReader.m in Sources */,
+				BF00000000000000004D /* VoiceFileTranscriber.m in Sources */,
+				BF00000000000000004E /* VoiceLanguageCatalog.m in Sources */,
+				BF00000000000000004F /* VoiceModelManager.m in Sources */,
+				BF000000000000000050 /* VoicePreferences.m in Sources */,
+				BF000000000000000051 /* VoiceSessionController.m in Sources */,
+				BF000000000000000052 /* VoiceSoundFeedback.m in Sources */,
+				BF000000000000000053 /* VoiceSupport.m in Sources */,
+				BF000000000000000054 /* VoiceTextOutput.m in Sources */,
+				BF000000000000000055 /* VoiceTheme.m in Sources */,
+				BF000000000000000056 /* VoiceTranscript.m in Sources */,
+				BF000000000000000057 /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		PH000000000000000086 /* Sources */ = {
+		PH000000000000000088 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BF000000000000000068 /* TestTinyAsrEngine.mm in Sources */,
-				BF000000000000000069 /* TestVoiceAppDelegate.m in Sources */,
-				BF00000000000000006A /* TestVoiceAudioFileReader.m in Sources */,
-				BF00000000000000006B /* TestVoiceCatalog.m in Sources */,
-				BF00000000000000006C /* TestVoiceFileTranscriber.m in Sources */,
-				BF00000000000000006D /* TestVoiceHotkey.m in Sources */,
-				BF00000000000000006E /* TestVoiceModelManager.m in Sources */,
-				BF00000000000000006F /* TestVoiceSessionController.m in Sources */,
-				BF000000000000000070 /* TestVoiceSupport.m in Sources */,
-				BF000000000000000057 /* TinyAsrEngine.mm in Sources */,
-				BF000000000000000064 /* VoiceAppDelegate.m in Sources */,
-				BF000000000000000058 /* VoiceAudioCapture.m in Sources */,
-				BF000000000000000059 /* VoiceAudioFileReader.m in Sources */,
-				BF00000000000000005A /* VoiceFileTranscriber.m in Sources */,
-				BF000000000000000065 /* VoiceHUDPanel.m in Sources */,
-				BF000000000000000066 /* VoiceHotkeyMonitor.m in Sources */,
-				BF00000000000000005B /* VoiceLanguageCatalog.m in Sources */,
-				BF00000000000000005C /* VoiceModelManager.m in Sources */,
-				BF00000000000000005D /* VoicePreferences.m in Sources */,
-				BF00000000000000005E /* VoiceSessionController.m in Sources */,
-				BF00000000000000005F /* VoiceSoundFeedback.m in Sources */,
-				BF000000000000000060 /* VoiceSupport.m in Sources */,
-				BF000000000000000071 /* VoiceTestSupport.m in Sources */,
-				BF000000000000000061 /* VoiceTextOutput.m in Sources */,
-				BF000000000000000062 /* VoiceTheme.m in Sources */,
-				BF000000000000000063 /* VoiceTranscript.m in Sources */,
-				BF000000000000000067 /* main.m in Sources */,
+				BF000000000000000069 /* TestTinyAsrEngine.mm in Sources */,
+				BF00000000000000006A /* TestVoiceAppDelegate.m in Sources */,
+				BF00000000000000006B /* TestVoiceAudioFileReader.m in Sources */,
+				BF00000000000000006C /* TestVoiceCatalog.m in Sources */,
+				BF00000000000000006D /* TestVoiceFileTranscriber.m in Sources */,
+				BF00000000000000006E /* TestVoiceHotkey.m in Sources */,
+				BF00000000000000006F /* TestVoiceModelManager.m in Sources */,
+				BF000000000000000070 /* TestVoiceSessionController.m in Sources */,
+				BF000000000000000071 /* TestVoiceSupport.m in Sources */,
+				BF000000000000000072 /* TestVoiceTextOutput.m in Sources */,
+				BF000000000000000058 /* TinyAsrEngine.mm in Sources */,
+				BF000000000000000065 /* VoiceAppDelegate.m in Sources */,
+				BF000000000000000059 /* VoiceAudioCapture.m in Sources */,
+				BF00000000000000005A /* VoiceAudioFileReader.m in Sources */,
+				BF00000000000000005B /* VoiceFileTranscriber.m in Sources */,
+				BF000000000000000066 /* VoiceHUDPanel.m in Sources */,
+				BF000000000000000067 /* VoiceHotkeyMonitor.m in Sources */,
+				BF00000000000000005C /* VoiceLanguageCatalog.m in Sources */,
+				BF00000000000000005D /* VoiceModelManager.m in Sources */,
+				BF00000000000000005E /* VoicePreferences.m in Sources */,
+				BF00000000000000005F /* VoiceSessionController.m in Sources */,
+				BF000000000000000060 /* VoiceSoundFeedback.m in Sources */,
+				BF000000000000000061 /* VoiceSupport.m in Sources */,
+				BF000000000000000073 /* VoiceTestSupport.m in Sources */,
+				BF000000000000000062 /* VoiceTextOutput.m in Sources */,
+				BF000000000000000063 /* VoiceTheme.m in Sources */,
+				BF000000000000000064 /* VoiceTranscript.m in Sources */,
+				BF000000000000000068 /* main.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		CF00000000000000008B /* Debug */ = {
+		CF00000000000000008D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -523,7 +527,7 @@
 			};
 			name = Debug;
 		};
-		CF00000000000000008C /* Release */ = {
+		CF00000000000000008E /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -565,39 +569,17 @@
 			};
 			name = Release;
 		};
-		CF00000000000000008D /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
-				PRODUCT_NAME = TinyAsrApp;
-				INFOPLIST_FILE = "App/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				WRAPPER_EXTENSION = app;
-			};
-			name = Debug;
-		};
-		CF00000000000000008E /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
-				PRODUCT_NAME = TinyAsrApp;
-				INFOPLIST_FILE = "App/Info.plist";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				WRAPPER_EXTENSION = app;
-			};
-			name = Release;
-		};
 		CF00000000000000008F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
-				PRODUCT_NAME = tinyasr;
+				PRODUCT_NAME = TinyAsrApp;
+				INFOPLIST_FILE = "App/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				WRAPPER_EXTENSION = app;
 			};
 			name = Debug;
 		};
@@ -605,11 +587,33 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
-				PRODUCT_NAME = tinyasr;
+				PRODUCT_NAME = TinyAsrApp;
+				INFOPLIST_FILE = "App/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				WRAPPER_EXTENSION = app;
 			};
 			name = Release;
 		};
 		CF000000000000000091 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
+				PRODUCT_NAME = tinyasr;
+			};
+			name = Debug;
+		};
+		CF000000000000000092 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.TinyAsrApp;
+				PRODUCT_NAME = tinyasr;
+			};
+			name = Release;
+		};
+		CF000000000000000093 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.tests;
@@ -623,7 +627,7 @@
 			};
 			name = Debug;
 		};
-		CF000000000000000092 /* Release */ = {
+		CF000000000000000094 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = com.tinyasr.app.tests;
@@ -640,16 +644,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		CL00000000000000008A /* Build configuration list for PBXProject "tinyasr-app" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				CF00000000000000008B /* Debug */,
-				CF00000000000000008C /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		CL000000000000000080 /* Build configuration list for PBXNativeTarget "TinyAsrApp" */ = {
+		CL00000000000000008C /* Build configuration list for PBXProject "tinyasr-app" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CF00000000000000008D /* Debug */,
@@ -658,7 +653,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CL000000000000000084 /* Build configuration list for PBXNativeTarget "tinyasr" */ = {
+		CL000000000000000082 /* Build configuration list for PBXNativeTarget "TinyAsrApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CF00000000000000008F /* Debug */,
@@ -667,7 +662,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		CL000000000000000088 /* Build configuration list for PBXNativeTarget "TinyAsrAppTests" */ = {
+		CL000000000000000086 /* Build configuration list for PBXNativeTarget "tinyasr" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				CF000000000000000091 /* Debug */,
@@ -676,8 +671,17 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		CL00000000000000008A /* Build configuration list for PBXNativeTarget "TinyAsrAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CF000000000000000093 /* Debug */,
+				CF000000000000000094 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 	};
-	rootObject = PJ000000000000000089 /* Project object */;
+	rootObject = PJ00000000000000008B /* Project object */;
 }

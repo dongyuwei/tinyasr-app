@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "TG00000000000000007D"
+               BlueprintIdentifier = "TG00000000000000007F"
                BuildableName = "TinyAsrApp.app"
                BlueprintName = "TinyAsrApp"
                ReferencedContainer = "container:tinyasr-app.xcodeproj">
@@ -32,7 +32,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "TG000000000000000085"
+               BlueprintIdentifier = "TG000000000000000087"
                BuildableName = "TinyAsrAppTests.xctest"
                BlueprintName = "TinyAsrAppTests"
                ReferencedContainer = "container:tinyasr-app.xcodeproj">

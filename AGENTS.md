@@ -17,7 +17,9 @@ schemes) and re-run `python3 scripts/gen-xcodeproj.py` instead of hand-editing `
 
 Key entry points:
 - `bash build.sh` — Release build of both products; app and CLI are copied to
-  `/tmp/tinyasr-app/build/release/`. Requires Rust/cargo (via rustup) on the FIRST tinyasr build only;
+  `/tmp/tinyasr-app/build/release/`. Signs ad-hoc (`-`) by default; pass
+  `CODE_SIGN_IDENTITY="Name"` with a stable local codesigning identity so macOS Accessibility grants
+  survive rebuilds. Requires Rust/cargo (via rustup) on the FIRST tinyasr build only;
   `scripts/get-tinyasr.sh` caches a universal `libtinyasr.a` in `tinyasr/dist/` keyed by a stamp
   (pinned commit + script SHA + rustc version + `scripts/tinyasr-Cargo.lock` SHA, built with
   `--locked`) and skips Rust compilation on later calls.
@@ -59,8 +61,10 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
 - `CLI/` hosts a minimal `NSApplication` because the transcriber delivers everything on the main
   thread; a bare `NSRunLoop` does not drain the main dispatch queue, and `-stop:` does not unwind
   `[NSApplication run]`, so the completion `exit()`s with the status code.
-- Recognized text goes to the system pasteboard (`VoiceClipboardWriting`, injected in tests): a menu
-  bar app cannot `insertText:` into the focused application the way an input method can.
+- Recognized text goes through `VoiceTextOutputWriting`: `VoiceTypedOutput` (default `voiceOutputMode=type`)
+  posts Unicode CGEvents into the focused field (needs Accessibility, max 20 UTF-16 code units per
+  `CGEventKeyboardSetUnicodeString` call) and falls back to `VoiceClipboardOutput` when typing fails.
+  Keep `textOutput` as an optional test override and resolve via `resolvedOutputWriter`.
 
 ## Voice input conventions
 
@@ -81,7 +85,7 @@ Never block a tool call on a long-running command. A hung build/test stalls the 
   hf-mirror.com and GitHub raw), overridable via `defaults write` to `mirror` or `github`; failures
   are deprioritized and the batch retries twice after 2 s / 5 s, interruptible by `cancel`.
 - Defaults (`Core/VoicePreferences.m`): `voiceLanguage=zh-Hans`, `voiceAutoCandidates=zh-Hans,en`,
-  `voiceDownloadSource=auto`, `voiceSoundEnabled=YES`, `voiceCopyToClipboard=YES`,
+  `voiceDownloadSource=auto`, `voiceSoundEnabled=YES`, `voiceOutputMode=type`,
   `voiceHotkeyEnabled=YES`. There is no "enable voice input" switch: unlike the input method, the whole
   app exists for dictation.
 
@@ -108,6 +112,6 @@ Keep only necessary comments: concise and to the point; delete stale or non-esse
 
 - If a step needs user confirmation or manual GUI action, call `say 'please confirm'`.
 - When all tasks of the session are finished, call `say 'task finished'`.
-- Manual dictation check: launch the built app, allow Accessibility + Microphone, tap Right Shift and
-  speak, then paste with ⌘V. `say -o /tmp/hello-en.aiff "Hello, this is a test."` produces a sample
-  file for the CLI/file-transcription path.
+- Manual dictation check: launch the built app, allow Accessibility + Microphone, focus a text field,
+  tap Right Shift and speak; the transcript is typed into that field (clipboard fallback on failure).
+  `say -o /tmp/hello-en.aiff "Hello, this is a test."` produces a sample file for the CLI/file path.

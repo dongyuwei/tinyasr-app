@@ -11,6 +11,8 @@
 // Menu bar (NSStatusItem) front end: Right Shift toggles dictation, the finished transcript is either
 // copied to the pasteboard or typed into the focused text field, and any audio file can be
 // transcribed on demand.
+NS_ASSUME_NONNULL_BEGIN
+
 @interface VoiceAppDelegate : NSObject <NSApplicationDelegate, VoiceSessionDelegate>
 
 @property(nonatomic, strong) NSUserDefaults *preferences;
@@ -30,8 +32,10 @@
 - (NSString *)currentLanguage;
 - (BOOL)hotkeyEnabled;
 - (VoiceTextOutputMode)outputMode;
-- (id <VoiceTextOutputWriting>)resolvedOutputWriter;
+- (id<VoiceTextOutputWriting>)resolvedOutputWriter;
 - (void)chooseOutputMode:(VoiceTextOutputMode)mode;
 - (NSString *)statusMessageForEmittedText:(NSString *)transcript sourceURL:(NSURL *_Nullable)sourceURL emitted:(BOOL)emitted;
 
 @end
+
+NS_ASSUME_NONNULL_END

@@ -86,7 +86,7 @@
     XCTAssertEqualObjects([defaults stringForKey:VoiceAutoCandidatesPreferenceKey], @"zh-Hans,en");
     XCTAssertEqualObjects([defaults stringForKey:VoiceDownloadSourcePreferenceKey], @"auto");
     XCTAssertTrue([defaults boolForKey:VoiceSoundPreferenceKey]);
-    XCTAssertEqualObjects([defaults stringForKey:VoiceOutputModePreferenceKey], @"clipboard");
+    XCTAssertEqualObjects([defaults stringForKey:VoiceOutputModePreferenceKey], @"type");
     XCTAssertTrue([defaults boolForKey:VoiceHotkeyPreferenceKey]);
 }
 

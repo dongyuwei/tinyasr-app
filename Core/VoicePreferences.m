@@ -20,7 +20,7 @@ void VoiceRegisterDefaultPreferences(NSUserDefaults *preferences) {
         VoiceAutoCandidatesPreferenceKey : @"zh-Hans,en",
         VoiceDownloadSourcePreferenceKey : @"auto",
         VoiceSoundPreferenceKey : @YES,
-        VoiceOutputModePreferenceKey : @"clipboard",
+        VoiceOutputModePreferenceKey : @"type",
         VoiceHotkeyPreferenceKey : @YES,
     }];
 }

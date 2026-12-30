@@ -13,11 +13,13 @@ RELEASE_OUTPUT_DIR=/tmp/tinyasr-app/build/release
 rm -rf /tmp/tinyasr-app
 
 # A dedicated DerivedData keeps the build reproducible; CONFIGURATION_BUILD_DIR is never overridden.
+CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY:--}"
+
 xcodebuild -project tinyasr-app.xcodeproj -scheme TinyAsrApp -configuration Release \
-    -derivedDataPath "${DERIVED_DATA_DIR}" CODE_SIGN_IDENTITY="-"
+    -derivedDataPath "${DERIVED_DATA_DIR}" CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY}"
 
 xcodebuild -project tinyasr-app.xcodeproj -scheme tinyasr -configuration Release \
-    -derivedDataPath "${DERIVED_DATA_DIR}" CODE_SIGN_IDENTITY="-"
+    -derivedDataPath "${DERIVED_DATA_DIR}" CODE_SIGN_IDENTITY="${CODE_SIGN_IDENTITY}"
 
 mkdir -p "${RELEASE_OUTPUT_DIR}"
 cp -R "${DERIVED_DATA_DIR}/Build/Products/Release/TinyAsrApp.app" "${RELEASE_OUTPUT_DIR}/"

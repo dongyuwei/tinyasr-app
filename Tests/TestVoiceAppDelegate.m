@@ -12,6 +12,17 @@
 - (void)selectLanguage:(id)sender;
 @end
 
+@interface VoiceStubAppDelegate : VoiceAppDelegate
+@property(nonatomic, strong) VoiceFakeTextOutput *typedFake;
+@property(nonatomic, strong) VoiceFakeTextOutput *clipboardFake;
+@end
+
+@implementation VoiceStubAppDelegate
+- (id<VoiceTextOutputWriting>)outputWriterForMode:(VoiceTextOutputMode)mode {
+    return mode == VoiceTextOutputModeTypeIntoFocus ? self.typedFake : self.clipboardFake;
+}
+@end
+
 @interface TestVoiceAppDelegate : XCTestCase
 @property(nonatomic, strong) VoiceAppDelegate *delegate;
 @property(nonatomic, strong) VoiceFakeTextOutput *clipboard;
@@ -81,6 +92,44 @@
     self.delegate.textOutput = self.clipboard;
     [self.delegate voiceSessionDidFinish:nil transcript:@"text"];
     XCTAssertEqual(self.clipboard.writtenStrings.count, (NSUInteger)1);
+}
+
+- (void)testDefaultOutputModeTypesIntoFocusedField {
+    XCTAssertEqual([self.delegate outputMode], VoiceTextOutputModeTypeIntoFocus);
+}
+
+- (void)testTypedModeUsesModeWriterAndEmitsDirectly {
+    VoiceStubAppDelegate *stub = [[VoiceStubAppDelegate alloc] init];
+    stub.preferences = self.preferences;
+    stub.typedFake = [[VoiceFakeTextOutput alloc] init];
+    stub.typedFake.writeSucceeds = YES;
+    stub.clipboardFake = [[VoiceFakeTextOutput alloc] init];
+    stub.clipboardFake.writeSucceeds = YES;
+
+    [stub voiceSessionDidFinish:nil transcript:@"直接输入"];
+
+    XCTAssertEqualObjects(stub.typedFake.writtenStrings, (@[ @"直接输入" ]));
+    XCTAssertEqual(stub.clipboardFake.writtenStrings.count, (NSUInteger)0);
+}
+
+- (void)testTypedModeFallsBackToClipboardWhenTypingFails {
+    VoiceStubAppDelegate *stub = [[VoiceStubAppDelegate alloc] init];
+    stub.preferences = self.preferences;
+    stub.typedFake = [[VoiceFakeTextOutput alloc] init];
+    stub.typedFake.writeSucceeds = NO;
+    stub.clipboardFake = [[VoiceFakeTextOutput alloc] init];
+    stub.clipboardFake.writeSucceeds = YES;
+
+    [stub voiceSessionDidFinish:nil transcript:@"回退到剪贴板"];
+
+    XCTAssertEqualObjects(stub.typedFake.writtenStrings, (@[ @"回退到剪贴板" ]));
+    XCTAssertEqualObjects(stub.clipboardFake.writtenStrings, (@[ @"回退到剪贴板" ]));
+}
+
+- (void)testInjectedWriterSurvivesModeSwitch {
+    [self.delegate chooseOutputMode:VoiceTextOutputModeTypeIntoFocus];
+    [self.delegate voiceSessionDidFinish:nil transcript:@"injected"];
+    XCTAssertEqualObjects(self.clipboard.writtenStrings, (@[ @"injected" ]));
 }
 
 - (void)testStatusMessageNamesTheActiveOutputMode {

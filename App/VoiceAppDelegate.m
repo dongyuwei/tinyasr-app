@@ -27,6 +27,7 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     VoiceHotkeyState _hotkeyState;
     BOOL _transcribing;
     BOOL _needsAccessibilityPrompt;
+    pid_t _targetApplicationPID;
     NSUInteger _fileJobID;
     NSUInteger _statusFlashGeneration;
 }
@@ -38,7 +39,6 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     VoiceRegisterDefaultPreferences(self.preferences);
     VoiceHotkeyReset(&_hotkeyState);
 
-    self.textOutput = [self outputWriterForMode:[self outputMode]];
     self.hudPanel = [[VoiceHUDPanel alloc] init];
     self.modelManager = [[VoiceModelManager alloc] init];
     _engine = [[TinyAsrEngine alloc] init];
@@ -72,7 +72,12 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     }
     [self refreshStatusItem];
 
-    if ([[[NSProcessInfo processInfo] arguments] containsObject:@"--selftest-menu"]) {
+    if (![VoiceHotkeyMonitor isProcessTrustedForAccessibility]) {
+        [VoiceHotkeyMonitor requestAccessibilityPrompt];
+    }
+
+    NSArray<NSString *> *arguments = [NSProcessInfo processInfo].arguments;
+    if ([arguments containsObject:@"--selftest-menu"]) {
         @try {
             NSMenu *menu = [self buildMenu];
             NSLog(@"[tinyasr] selftest menu ok: %lu top-level items", (unsigned long)menu.numberOfItems);
@@ -84,6 +89,14 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
             NSLog(@"[tinyasr] callstack: %@", exception.callStackSymbols);
         }
         [NSApp terminate:nil];
+    }
+
+    NSUInteger typeIndex = [arguments indexOfObject:@"--selftest-type"];
+    if (typeIndex != NSNotFound && typeIndex + 1 < arguments.count) {
+        NSString *text = arguments[typeIndex + 1];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self voiceSessionDidFinish:nil transcript:text];
+        });
     }
 }
 
@@ -107,10 +120,11 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
 }
 
 - (id<VoiceTextOutputWriting>)textOutput {
-    if (!_textOutput) {
-        _textOutput = [self outputWriterForMode:[self outputMode]];
-    }
     return _textOutput;
+}
+
+- (id<VoiceTextOutputWriting>)resolvedOutputWriter {
+    return _textOutput ?: [self outputWriterForMode:[self outputMode]];
 }
 
 - (id<VoiceTextOutputWriting>)outputWriterForMode:(VoiceTextOutputMode)mode {
@@ -175,7 +189,6 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
 
 - (void)chooseOutputMode:(VoiceTextOutputMode)mode {
     [self.preferences setObject:VoiceTextOutputModeValue(mode) forKey:VoiceOutputModePreferenceKey];
-    _textOutput = nil; // pick up the new writer on the next emit
     [self rebuildStatusMenu];
 }
 
@@ -195,7 +208,47 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
         [self flashStatus:@"Busy — file transcription in progress"];
         return;
     }
+    NSRunningApplication *frontmost = [NSWorkspace sharedWorkspace].frontmostApplication;
+    if (frontmost && frontmost.processIdentifier != NSProcessInfo.processInfo.processIdentifier) {
+        _targetApplicationPID = frontmost.processIdentifier;
+    }
     [self.sessionController start];
+}
+
+- (BOOL)activateTargetApplicationIfNeeded {
+    pid_t targetPID = _targetApplicationPID;
+    _targetApplicationPID = 0;
+    if (targetPID == 0) {
+        return NO;
+    }
+    NSRunningApplication *frontmost = [NSWorkspace sharedWorkspace].frontmostApplication;
+    if (frontmost && frontmost.processIdentifier == targetPID) {
+        return NO;
+    }
+    NSRunningApplication *target = [NSRunningApplication runningApplicationWithProcessIdentifier:targetPID];
+    if (!target || target.terminated) {
+        return NO;
+    }
+    [target activateWithOptions:0];
+    return YES;
+}
+
+- (void)emitTranscript:(NSString *)transcript sourceURL:(NSURL *)sourceURL {
+    VoiceTextOutputMode mode = [self outputMode];
+    id<VoiceTextOutputWriting> writer = [self resolvedOutputWriter];
+    BOOL emitted = [writer emitString:transcript];
+    if (!emitted && mode == VoiceTextOutputModeTypeIntoFocus) {
+        id<VoiceTextOutputWriting> clipboard = [self outputWriterForMode:VoiceTextOutputModeClipboard];
+        if ([clipboard emitString:transcript]) {
+            NSLog(@"[tinyasr] direct typing unavailable; wrote %lu characters to clipboard", (unsigned long)transcript.length);
+            [self rebuildStatusMenu];
+            [self flashStatus:@"Copied to clipboard — direct typing unavailable (check Accessibility)"];
+            return;
+        }
+    }
+    NSLog(@"[tinyasr] output mode=%@ emitted=%@", VoiceTextOutputModeValue(mode), emitted ? @"YES" : @"NO");
+    [self rebuildStatusMenu];
+    [self flashStatus:[self statusMessageForEmittedText:transcript sourceURL:sourceURL emitted:emitted]];
 }
 
 - (void)stopDictation {
@@ -215,6 +268,7 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
         return;
     }
     if (self.sessionController.isActive && VoiceHotkeyIsCancelEvent(event->type, event->keyCode)) {
+        _targetApplicationPID = 0;
         [self.sessionController cancel];
         VoiceHotkeyReset(&_hotkeyState);
         [self flashStatus:@"Cancelled"];
@@ -270,17 +324,23 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
     [self rebuildStatusMenu];
     [self refreshStatusItem];
     if (transcript.length == 0) {
+        _targetApplicationPID = 0;
         [self flashStatus:@"Nothing recognized"];
         return;
     }
-    id <VoiceTextOutputWriting> writer = [self resolvedOutputWriter];
-    BOOL emitted = [writer emitString:transcript];
-    [self rebuildStatusMenu];
-    [self flashStatus:[self statusMessageForEmittedText:transcript sourceURL:nil emitted:emitted]];
+    if ([self activateTargetApplicationIfNeeded]) {
+        __weak typeof(self) weakSelf = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [weakSelf emitTranscript:transcript sourceURL:nil];
+        });
+    } else {
+        [self emitTranscript:transcript sourceURL:nil];
+    }
 }
 
 - (void)voiceSessionDidFail:(VoiceSessionController *)session status:(NSString *)status {
     (void)session;
+    _targetApplicationPID = 0;
     [self rebuildStatusMenu];
     [self refreshStatusItem];
     [self.hudPanel show];
@@ -376,8 +436,7 @@ static NSString *const kOtherLanguagesTitle = @"Other Languages";
                 [strongSelf flashStatus:@"Nothing recognized in this file"];
                 return;
             }
-            BOOL emitted = [strongSelf.textOutput emitString:transcript];
-            [strongSelf flashStatus:[strongSelf statusMessageForEmittedText:transcript sourceURL:url emitted:emitted]];
+            [strongSelf emitTranscript:transcript sourceURL:url];
             NSLog(@"[tinyasr] %@:\n%@", url.lastPathComponent, transcript);
         }];
 }

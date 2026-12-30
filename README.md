@@ -28,11 +28,15 @@ First run of `scripts/get-tinyasr.sh` compiles the pinned tinyasr static library
 ## Using the app
 
 1. Launch `TinyAsrApp.app`; a microphone icon appears in the menu bar.
-2. Allow it once under **System Settings → Privacy & Security → Accessibility** (the menu shows
-   “Allow control of this computer…” until then) and grant Microphone access on first dictation.
+2. Allow it once under **System Settings → Privacy & Security → Accessibility** (called **System &
+   App Protection Override** on macOS 26; the menu shows “Allow control of this computer…” until
+   then). To type into any app rather than selected apps only, grant full control, and grant
+   Microphone access on first dictation.
 3. **Tap Right Shift** to start dictating, tap it again to stop. The HUD capsule shows the live
-   transcript; when the session ends the text is copied to the **system clipboard** (a menu bar app
-   cannot insert text into the focused app the way an input method can), so paste with ⌘V.
+   transcript; when the session ends the text is typed directly into the focused text field by
+   default (requires Accessibility). If direct typing is unavailable, the text falls back to the
+   clipboard. Use menu → **Insert result** to switch between **Type into focused field** and
+   **Copy to clipboard**.
 4. **Esc** cancels the session.
 5. Menu → **Transcribe Audio File…** picks any wav/aiff/caf/m4a/mp3/flac file and transcribes it the
    same way.
@@ -61,8 +65,13 @@ SHA-256 and size of the uncompressed bytes, with resume, source racing and retri
 
 ## Notes and limitations
 
-- Ad-hoc signed builds are fine for local use. On macOS 26+ an unnotarized app may need to be removed
-  and re-added under Accessibility after each rebuild.
+- Ad-hoc signed builds (`CODE_SIGN_IDENTITY=-`, the default) have a designated requirement bound to
+  the binary's CDHash, so Accessibility permission is invalidated by every rebuild. For local use with
+  a stable local codesigning identity in your keychain, run
+  `CODE_SIGN_IDENTITY="Your Local Cert" bash build.sh` before `sh scripts/install.sh` so the grant
+  persists across rebuilds. If switching an already-authorized ad-hoc build to a certificate-signed
+  one, run `tccutil reset Accessibility com.tinyasr.app.TinyAsrApp` once and re-grant in System
+  Settings so the stale CDHash record is removed.
 - Recognition is single-language per session: one tinyasr session recognizes exactly one language, so
   `auto` detects a language from the first seconds and then transcribes the whole input in it.
 - The hotkey needs Accessibility permission for the system-wide CGEvent tap; without it the app falls
